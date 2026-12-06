@@ -28,9 +28,11 @@ async function exitSupport() {
 }
 
 onMounted(() => {
+  // Sin sesión no hay nada que expirar: nunca salir/redirigir fuera del modo soporte.
+  if (!supportStore.session) return
   timer = setInterval(() => {
     now.value = Date.now()
-    if (minutesLeft.value === 0) exitSupport()
+    if (supportStore.session && minutesLeft.value === 0) exitSupport()
   }, 30_000)
 })
 onUnmounted(() => { if (timer) clearInterval(timer) })

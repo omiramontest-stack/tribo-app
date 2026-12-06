@@ -6,6 +6,7 @@ import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 import { parseApiError } from '@/app/composables/useApiError'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
 import ThemeEditor from '@/app/components/Wallet/ThemeEditor.vue'
+import { buildWalletDesignUpdate, toEditableWalletDesign } from '@/application/wallet/utils/walletDesign'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
 import type { WalletRules } from '@/domain/wallet/entities/WalletRules'
 import type { WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
@@ -62,16 +63,21 @@ interface EditForm {
   theme: WalletThemeOverrides
 }
 
+/**
+ * Carga lo que el cliente ve hoy (incluido un logo/color de override antiguo) y una
+ * copia íntegra del theme. Al guardar solo se reemplaza lo que el usuario cambió.
+ */
 function buildForm(w: Wallet): EditForm {
+  const design = toEditableWalletDesign(w)
   return {
     businessName:  w.businessName,
-    logoUrl:       w.logoUrl ?? '',
-    primaryColor:  w.primaryColor,
-    accentColor:   w.accentColor,
+    logoUrl:       design.logoUrl,
+    primaryColor:  design.primaryColor,
+    accentColor:   design.accentColor,
     description:   w.description ?? '',
     businessRules: w.businessRules ?? '',
     rules:         JSON.parse(JSON.stringify(w.rules)) as WalletRules,
-    theme:         JSON.parse(JSON.stringify(w.theme ?? {})) as WalletThemeOverrides,
+    theme:         design.theme,
   }
 }
 
@@ -111,15 +117,17 @@ async function save() {
   apiSuccess.value = false
 
   try {
+    // Conserva todo lo que el usuario no tocó (overrides y opciones avanzadas incluidas).
+    const design = buildWalletDesignUpdate(props.wallet, form)
     const updated = await walletStore.updateWallet(props.wallet.id, {
       businessName:  form.businessName.trim(),
-      logoUrl:       form.logoUrl.trim() || null,
-      primaryColor:  form.primaryColor,
-      accentColor:   form.accentColor,
+      logoUrl:       design.logoUrl,
+      primaryColor:  design.primaryColor,
+      accentColor:   design.accentColor,
       description:   form.description.trim(),
       businessRules: form.businessRules.trim() || null,
       rules:         form.rules,
-      theme:         Object.keys(form.theme).length > 0 ? form.theme : null,
+      theme:         design.theme,
     })
     apiSuccess.value = true
     emit('updated', updated)
@@ -287,7 +295,7 @@ function close() {
               <!-- Colors -->
               <div class="form-grid-2">
                 <div class="field">
-                  <label class="field-label">Color principal</label>
+                  <label class="field-label">Fondo</label>
                   <div class="color-picker-row">
                     <input v-model="form.primaryColor" type="color" class="color-swatch" />
                     <span class="color-hex">{{ form.primaryColor }}</span>
@@ -295,7 +303,7 @@ function close() {
                   </div>
                 </div>
                 <div class="field">
-                  <label class="field-label">Color acento</label>
+                  <label class="field-label">Acento</label>
                   <div class="color-picker-row">
                     <input v-model="form.accentColor" type="color" class="color-swatch" />
                     <span class="color-hex">{{ form.accentColor }}</span>
@@ -306,7 +314,7 @@ function close() {
 
               <!-- Color preview strip -->
               <div class="color-preview-strip">
-                <div class="strip-fill" :style="{ background: `linear-gradient(135deg, ${form.primaryColor}, ${form.accentColor})` }" />
+                <div class="strip-fill" :style="{ background: form.primaryColor }" />
                 <div class="strip-info">
                   <div class="strip-dot" :style="{ background: form.primaryColor }" />
                   <span class="strip-label">Vista previa de colores</span>
@@ -359,10 +367,10 @@ function close() {
             <section class="form-section">
               <p class="section-title">Personalización visual avanzada</p>
               <p class="section-hint">
-                Personaliza colores, tipografía, código de barras y datos de contacto del pase.
+                Texto del código QR y datos de contacto del reverso del pase.
                 Estos ajustes son opcionales — los campos vacíos usan los valores de "Marca".
               </p>
-              <ThemeEditor :theme="form.theme" :base="themeBase" />
+              <ThemeEditor v-model:theme="form.theme" :base="themeBase" mode="wallet" />
             </section>
           </template>
 

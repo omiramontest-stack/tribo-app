@@ -11,6 +11,8 @@ export interface WalletTypeEntry {
   iconPath: string
   defaultRules(): WalletRules
   previewData(rules: WalletRules): PassData
+  /** Tipo en preparación: solo empleados superadmin de Tribo pueden crearlo. */
+  comingSoon?: boolean
 }
 
 export const walletTypeConfig: WalletTypeEntry[] = [
@@ -57,6 +59,7 @@ export const walletTypeConfig: WalletTypeEntry[] = [
   {
     value: 'daypass',
     label: 'Day Pass',
+    comingSoon: true,
     desc: 'Pase de acceso único para eventos',
     iconBg: '#D6EEFB',
     iconColor: '#0EA5E9',
@@ -93,6 +96,7 @@ export const walletTypeConfig: WalletTypeEntry[] = [
   {
     value: 'coupon',
     label: 'Cupón',
+    comingSoon: true,
     desc: 'Cupón de descuento de un solo uso',
     iconBg: '#FEF3C7',
     iconColor: '#D97706',
@@ -101,6 +105,22 @@ export const walletTypeConfig: WalletTypeEntry[] = [
     previewData: () => ({ type: 'coupon', used: false, expiresAt: null }),
   },
 ]
+
+export interface CreatableWalletType extends WalletTypeEntry {
+  /** No se puede elegir: se muestra como "Próximamente". */
+  locked: boolean
+}
+
+/**
+ * Tipos para el selector de "Nueva wallet": los disponibles primero (en su orden) y los
+ * "Próximamente" al final. Estos solo se desbloquean para superadmins de Tribo.
+ * Las wallets ya creadas de esos tipos siguen funcionando: esto solo afecta la creación.
+ */
+export function walletTypesForCreation(canUseComingSoon: boolean): CreatableWalletType[] {
+  const available = walletTypeConfig.filter(c => !c.comingSoon)
+  const comingSoon = walletTypeConfig.filter(c => c.comingSoon)
+  return [...available, ...comingSoon].map(c => ({ ...c, locked: !!c.comingSoon && !canUseComingSoon }))
+}
 
 export function findWalletTypeConfig(type: WalletType): WalletTypeEntry {
   return walletTypeConfig.find(c => c.value === type)!

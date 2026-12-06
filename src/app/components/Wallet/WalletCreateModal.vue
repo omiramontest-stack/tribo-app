@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { reactive, ref, computed, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useWalletStore } from '@/app/stores/wallet/WalletStore'
-import { walletTypeConfig, findWalletTypeConfig } from '@/app/config/walletTypeConfig'
+import { useToast } from '@/app/composables/useToast'
+import { parseApiError } from '@/app/composables/useApiError'
+import { buildNewWalletTheme } from '@/application/wallet/utils/walletDesign'
+import { walletTypesForCreation, findWalletTypeConfig } from '@/app/config/walletTypeConfig'
+import { useSupportStore } from '@/app/stores/support/SupportStore'
 import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
 import ThemeEditor from '@/app/components/Wallet/ThemeEditor.vue'
@@ -21,16 +26,29 @@ import type { Pass } from '@/domain/pass/entities/Pass'
 const props = defineProps<{ modelValue: boolean }>()
 const emit  = defineEmits<{ 'update:modelValue': [v: boolean] }>()
 
+const router      = useRouter()
 const walletStore = useWalletStore()
+const toast       = useToast()
+const supportStore = useSupportStore()
+
+/** Day Pass y Cupón: "Próximamente" para clientes; superadmins de Tribo pueden crearlos. */
+const creationTypes = computed(() => walletTypesForCreation(supportStore.isSuperadmin))
+
+function selectType(type: (typeof creationTypes.value)[number]) {
+  if (!type.locked) form.type = type.value
+}
 
 const step               = ref(1)
 const loading            = ref(false)
+const submitError        = ref('')
 const fileInput          = ref<HTMLInputElement | null>(null)
 const showOptionalFields = ref(false)
 
 const { uploading: uploadingLogo, error: uploadError, upload: uploadImage } = useImgbbUpload()
 
-function freshForm(): CreateWalletDto {
+type CreateWalletForm = Omit<CreateWalletDto, 'theme'> & { theme: WalletThemeOverrides }
+
+function freshForm(): CreateWalletForm {
   return {
     type:          'stamps',
     businessName:  '',
@@ -39,14 +57,12 @@ function freshForm(): CreateWalletDto {
     accentColor:   '#F5A623',
     description:   '',
     businessRules: '',
-    theme:         {} as WalletThemeOverrides,
+    theme:         buildNewWalletTheme(null),
     rules:         findWalletTypeConfig('stamps').defaultRules(),
   }
 }
 
-const form = reactive<CreateWalletDto>(freshForm())
-
-const formTheme = computed<WalletThemeOverrides>(() => (form.theme as WalletThemeOverrides) ?? {})
+const form = reactive<CreateWalletForm>(freshForm())
 
 const themeBase = computed(() => ({
   primaryColor: form.primaryColor,
@@ -68,15 +84,13 @@ watch(
       Object.assign(form, freshForm())
       step.value               = 1
       showOptionalFields.value = false
+      submitError.value        = ''
     }
   },
 )
 
 const selectedWt = computed(() => findWalletTypeConfig(form.type))
 
-const previewGradient = computed(() =>
-  `linear-gradient(135deg, ${form.primaryColor}, ${form.accentColor})`,
-)
 
 const previewPass: Pass = {
   id: 'preview', walletId: 'preview', token: 'preview',
@@ -96,7 +110,10 @@ const STEPS = [
   { n: 5, label: 'Vista previa', optional: false },
 ]
 
+const selectedTypeLocked = computed(() => creationTypes.value.find(t => t.value === form.type)?.locked ?? false)
+
 const canGoNext = computed(() => {
+  if (selectedTypeLocked.value) return false
   if (step.value === 2) return form.businessName.trim().length > 0
   return true
 })
@@ -121,6 +138,7 @@ function handleBack() {
   else close()
 }
 
+/** Cierre por el usuario: bloqueado mientras se crea la wallet. */
 function close() {
   if (loading.value) return
   emit('update:modelValue', false)
@@ -139,19 +157,33 @@ function onDrop(e: DragEvent) {
   if (file) handleLogoFile(file)
 }
 
+/**
+ * Crea la wallet una sola vez. Antes `close()` se llamaba con `loading` aún en true,
+ * el modal no se cerraba y un segundo clic creaba una wallet duplicada.
+ */
 async function handleSubmit() {
+  if (loading.value || selectedTypeLocked.value) return
+  loading.value     = true
+  submitError.value = ''
+
+  let walletId: string
   try {
-    loading.value = true
-    const theme = form.theme as WalletThemeOverrides | undefined
-    await walletStore.createWallet({
+    const wallet = await walletStore.createWallet({
       ...form,
       businessRules: form.businessRules?.trim() || null,
-      theme: theme && Object.keys(theme).length > 0 ? theme : null,
+      theme: buildNewWalletTheme(form.theme),
     })
-    close()
+    walletId = wallet.id
+  } catch (e) {
+    submitError.value = parseApiError(e)
+    return
   } finally {
     loading.value = false
   }
+
+  emit('update:modelValue', false)
+  toast.show('Wallet creada.', 'success')
+  router.push({ name: 'WalletDetail', params: { id: walletId } })
 }
 </script>
 
@@ -215,7 +247,7 @@ async function handleSubmit() {
                 <Transition name="preview-in">
                   <div v-if="step >= 2" class="wcm-preview">
                     <p class="wcm-preview-label">Vista previa</p>
-                    <div class="wcm-preview-card" :style="{ background: previewGradient }">
+                    <div class="wcm-preview-card" :style="{ background: form.primaryColor }">
                       <div class="wcm-preview-top">
                         <img v-if="form.logoUrl" :src="form.logoUrl" class="wcm-preview-logo" alt="" />
                         <span class="wcm-preview-biz">{{ form.businessName || 'Tu negocio' }}</span>
@@ -252,11 +284,14 @@ async function handleSubmit() {
                   </div>
                   <div class="type-grid">
                     <button
-                      v-for="wt in walletTypeConfig"
+                      v-for="wt in creationTypes"
                       :key="wt.value"
                       class="type-card"
-                      :class="{ 'type-card--selected': form.type === wt.value }"
-                      @click="form.type = wt.value"
+                      :class="{ 'type-card--selected': form.type === wt.value, 'type-card--locked': wt.locked }"
+                      :disabled="wt.locked"
+                      :aria-disabled="wt.locked"
+                      :title="wt.locked ? 'Próximamente' : undefined"
+                      @click="selectType(wt)"
                     >
                       <div class="type-icon" :style="{ background: wt.iconBg }">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7"
@@ -265,6 +300,9 @@ async function handleSubmit() {
                         </svg>
                       </div>
                       <p class="type-name">{{ wt.label }}</p>
+                      <span v-if="wt.comingSoon" class="type-soon" :class="{ 'type-soon--staff': !wt.locked }">
+                        {{ wt.locked ? 'Próximamente' : 'Próximamente · Staff' }}
+                      </span>
                       <p class="type-desc-text">{{ wt.desc }}</p>
                       <span v-if="form.type === wt.value" class="type-check">
                         <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round">
@@ -321,7 +359,7 @@ async function handleSubmit() {
                       </div>
 
                       <div class="field">
-                        <label class="field-label">Color principal</label>
+                        <label class="field-label">Fondo</label>
                         <div class="color-row">
                           <input v-model="form.primaryColor" type="color" class="color-swatch" />
                           <span class="color-hex">{{ form.primaryColor }}</span>
@@ -329,7 +367,7 @@ async function handleSubmit() {
                         </div>
                       </div>
                       <div class="field">
-                        <label class="field-label">Color acento</label>
+                        <label class="field-label">Acento</label>
                         <div class="color-row">
                           <input v-model="form.accentColor" type="color" class="color-swatch" />
                           <span class="color-hex">{{ form.accentColor }}</span>
@@ -362,7 +400,7 @@ async function handleSubmit() {
                     </div>
 
                     <div class="color-strip">
-                      <div class="strip-fill" :style="{ background: previewGradient }" />
+                      <div class="strip-fill" :style="{ background: form.primaryColor }" />
                       <div class="strip-row">
                         <span class="strip-dot" :style="{ background: form.primaryColor }" />
                         <span class="strip-lbl">Vista previa de colores</span>
@@ -378,13 +416,13 @@ async function handleSubmit() {
                     <div class="tab-header-row">
                       <div>
                         <p class="tab-title">Personaliza el diseño</p>
-                        <p class="tab-desc">Colores, tipografia, codigo de barras y contacto del pase.</p>
+                        <p class="tab-desc">Texto del codigo QR y datos de contacto del reverso del pase.</p>
                       </div>
                       <span class="badge-opt">Opcional</span>
                     </div>
                     <p class="skip-hint">Puedes omitirlo y ajustarlo desde la configuracion del wallet.</p>
                   </div>
-                  <ThemeEditor :theme="formTheme" :base="themeBase" :hide-logo-override="true" />
+                  <ThemeEditor v-model:theme="form.theme" :base="themeBase" mode="wallet" />
                 </template>
 
                 <!-- Step 4: Reglas -->
@@ -452,6 +490,7 @@ async function handleSubmit() {
             </div>
 
             <!-- ── Footer ────────────────────────────────────────────── -->
+            <p v-if="submitError" class="wcm-submit-error" role="alert">{{ submitError }}</p>
             <div class="wcm-footer">
               <button class="btn-cancel" :disabled="loading" @click="handleBack">
                 <svg v-if="step > 1" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -697,6 +736,24 @@ async function handleSubmit() {
   font-family: inherit;
 }
 .type-card:hover { box-shadow: 0 2px 10px var(--shadow-card); transform: translateY(-1px); }
+.type-card--locked {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.type-card--locked:hover { box-shadow: none; transform: none; }
+.type-soon {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+.type-soon--staff { background: #ede9fe; color: #6d28d9; }
 .type-card--selected {
   border-color: var(--primary-text); border-width: 2px;
   background: var(--primary-light); transform: translateY(-1px);
@@ -752,6 +809,15 @@ async function handleSubmit() {
 .accent       { opacity: 0.75; }
 
 /* Color strip */
+.wcm-submit-error {
+  margin: 0;
+  padding: 10px 24px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-top: 1px solid var(--border);
+}
 .color-strip   { margin: 16px -20px -20px; overflow: hidden; }
 .strip-fill    { height: 6px; }
 .strip-row     { display: flex; align-items: center; gap: 8px; padding: 8px 20px; background: var(--bg-field); border-top: 1px solid var(--border); }
