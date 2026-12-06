@@ -3,11 +3,12 @@ import type { WalletThemeBack, WalletThemeOverrides } from '@/domain/wallet/enti
 /**
  * Modelo de diseño simplificado de una wallet.
  *
- * La UI solo expone: logo, Fondo (`primaryColor`), Acento (`accentColor`), el texto
- * del QR y los datos de contacto; en niveles, Fondo y Acento del nivel.
+ * La UI solo expone: logo, Fondo (`primaryColor`), Acento (`accentColor`), color del
+ * texto (automático o personalizado), el texto del QR y los datos de contacto; en
+ * niveles, Fondo y Acento del nivel.
  *
  * REGLA: ocultar no es borrar. Las wallets y niveles existentes pueden tener opciones
- * avanzadas que la UI ya no muestra (colores de texto, degradado, tipografía, imagen
+ * avanzadas que la UI ya no muestra (degradado, tipografía, imagen
  * de franja, logo de override, otro tipo de código de barras). Al editar:
  *   - todo lo que el usuario no toca se envía exactamente igual;
  *   - un override de logo/fondo/acento solo se reemplaza si el usuario cambia ese campo;
@@ -48,7 +49,6 @@ export function pruneTheme(theme: WalletThemeOverrides | null | undefined): Wall
 export function advancedDesignFeatures(theme: WalletThemeOverrides | null | undefined): string[] {
   if (!theme) return []
   const features: string[] = []
-  if (theme.colors?.foreground || theme.colors?.label) features.push('colores de texto')
   if (theme.colors?.gradientTo) features.push('degradado')
   if (theme.typography?.fontKey && theme.typography.fontKey !== 'system') features.push('tipografía')
   if (theme.assets?.stripImageUrl) features.push('imagen de franja')
@@ -59,11 +59,8 @@ export function advancedDesignFeatures(theme: WalletThemeOverrides | null | unde
 /** Quita las opciones avanzadas (acción explícita del usuario). */
 export function withoutAdvancedDesign(theme: WalletThemeOverrides): WalletThemeOverrides {
   const next = clone(theme)
-  if (next.colors) {
-    delete next.colors.foreground
-    delete next.colors.label
-    delete next.colors.gradientTo
-  }
+  // El color del texto ya es una opción visible (TextColorField): no se quita aquí.
+  if (next.colors) delete next.colors.gradientTo
   delete next.typography
   if (next.assets) delete next.assets.stripImageUrl
   if (next.barcode?.format && next.barcode.format !== 'qr') next.barcode = { ...next.barcode, format: 'qr' }
@@ -74,15 +71,18 @@ export function withoutAdvancedDesign(theme: WalletThemeOverrides): WalletThemeO
 
 const BACK_FIELDS: (keyof WalletThemeBack)[] = ['website', 'phone', 'address', 'instagram']
 
-/** Theme de una wallet NUEVA: siempre QR + texto alterno + datos de contacto. */
+/** Theme de una wallet NUEVA: siempre QR + color de texto elegido + texto alterno + contacto. */
 export function buildNewWalletTheme(theme: WalletThemeOverrides | null | undefined): WalletThemeOverrides {
   const altText = theme?.barcode?.altText?.trim()
+  const { foreground, label } = theme?.colors ?? {}
+  const textColors = { ...(foreground ? { foreground } : {}), ...(label ? { label } : {}) }
   const back: WalletThemeBack = {}
   for (const key of BACK_FIELDS) {
     const value = theme?.back?.[key]?.trim()
     if (value) back[key] = value
   }
   return {
+    ...(Object.keys(textColors).length > 0 ? { colors: textColors } : {}),
     barcode: { format: 'qr', ...(altText ? { altText } : {}) },
     ...(Object.keys(back).length > 0 ? { back } : {}),
   }

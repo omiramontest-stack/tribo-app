@@ -1,7 +1,8 @@
 import 'reflect-metadata'
 import { injectable } from 'inversify'
 
-import type { PassRepository, PassAction, PassWithWalletRaw, CashbackTransaction, ApplyActionOptions, PaginationMeta } from '@/domain/pass/repository/PassRepository'
+import type { PassRepository, PassAction, PassWithWalletRaw, CashbackTransaction, ApplyActionOptions, ApplyActionResult, PaginationMeta, PassStatusFilter } from '@/domain/pass/repository/PassRepository'
+import type { PassExpiryExtension } from '@/domain/pass/passExpiry'
 import type { Pass, PassStatus } from '@/domain/pass/entities/Pass'
 import type { PassDownloadLink, PassDownloadLinkStatus } from '@/domain/pass/entities/PassDownloadLink'
 import { apiClient, ApiError } from '@/infrastructure/http/ApiClient'
@@ -18,8 +19,9 @@ export class PassHttpRepository implements PassRepository {
     }
   }
 
-  async findByWalletId(walletId: string, page = 1, search = '', status: PassStatus = 'active'): Promise<{ data: Pass[]; meta: PaginationMeta }> {
-    const params = new URLSearchParams({ page: String(page), limit: '20', status })
+  async findByWalletId(walletId: string, page = 1, search = '', status: PassStatusFilter = 'active'): Promise<{ data: Pass[]; meta: PaginationMeta }> {
+    const params = new URLSearchParams({ page: String(page), limit: '20' })
+    if (status !== 'all') params.set('status', status)
     if (search.trim()) params.set('search', search.trim())
     return apiClient.get<{ data: Pass[]; meta: PaginationMeta }>(`/wallets/${walletId}/passes?${params}`)
   }
@@ -49,15 +51,15 @@ export class PassHttpRepository implements PassRepository {
     return result.pass
   }
 
-  async applyAction(token: string, action: PassAction, options?: ApplyActionOptions): Promise<Pass> {
-    const result = await apiClient.patch<{ pass: Pass; wallet: unknown }>(`/passes/${token}`, {
+  async applyAction(token: string, action: PassAction, options?: ApplyActionOptions): Promise<ApplyActionResult> {
+    const result = await apiClient.patch<{ pass: Pass; wallet: unknown; expiryExtended?: PassExpiryExtension | null }>(`/passes/${token}`, {
       action,
       ...(options?.amount !== undefined ? { amount: options.amount } : {}),
       ...(options?.purchaseAmount !== undefined ? { purchaseAmount: options.purchaseAmount } : {}),
       ...(options?.cashbackPercent !== undefined ? { cashbackPercent: options.cashbackPercent } : {}),
       ...(options?.description !== undefined ? { description: options.description } : {}),
     })
-    return result.pass
+    return { pass: result.pass, expiryExtended: result.expiryExtended ?? null }
   }
 
   async getTransactions(token: string): Promise<CashbackTransaction[]> {

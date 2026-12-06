@@ -9,6 +9,8 @@ import type { StampsRules, PointsRules, MembershipRules, CashbackRules, BundleRu
 import type { CashbackTransaction } from '@/domain/pass/repository/PassRepository'
 import { PassErrorCodes } from '@/application/pass/error/enum/PassErrorCodes'
 import { walletTypeConfig } from '@/app/config/walletTypeConfig'
+import { extendsOnVisit, isPassExpired, passExpiresAt } from '@/domain/pass/passExpiry'
+import type { UpdatePassDataResult } from '@/application/pass/useCase/UpdatePassDataUseCase'
 
 type ScanStep = 'scanning' | 'confirm' | 'success' | 'error'
 
@@ -37,6 +39,27 @@ const errorMsg = ref('')
 const pointsAmount = ref(1)
 const loading = ref(false)
 const successMsg = ref('')
+
+// ── Caducidad: no bloquea; se avisa al negocio y la visita renueva la vigencia ──
+const fmtDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
+
+const expiredNotice = computed(() => {
+  const pass = passResult.value?.pass
+  if (!pass || !isPassExpired(pass.data)) return null
+  return {
+    since: fmtDate(passExpiresAt(pass.data)!),
+    renewsOnVisit: extendsOnVisit(pass.data.type),
+  }
+})
+
+/** Tras registrar la visita: la API indica si reactivó un pase caducado. */
+const expiryRenewal = ref<{ until: string; previous: string } | null>(null)
+function noteExpiry(result: UpdatePassDataResult) {
+  expiryRenewal.value = result.expiryExtended
+    ? { until: fmtDate(result.expiryExtended.expiresAt), previous: fmtDate(result.expiryExtended.previousExpiresAt) }
+    : null
+}
 // Cooldown tras un 429 en POST /passes/scan/:token
 const scanRateLimitedUntil = ref<number | null>(null)
 const scanRateLimitedSecs = ref(0)
@@ -122,6 +145,7 @@ async function submitCashback() {
     }
     const result = await passStore.updatePassData(dto)
     passResult.value = result
+    noteExpiry(result)
     showCashbackModal.value = false
     successMsg.value = cashbackAction.value === 'add_cashback'
       ? '¡Cashback agregado correctamente!'
@@ -140,6 +164,7 @@ async function useBundle() {
   try {
     const result = await passStore.updatePassData({ token: scannedToken.value, action: 'use_bundle' })
     passResult.value = result
+    noteExpiry(result)
     successMsg.value = '¡Uso registrado correctamente!'
     step.value = 'success'
   } catch (e) {
@@ -166,6 +191,7 @@ async function submitGiftcard() {
   try {
     const result = await passStore.updatePassData({ token: scannedToken.value!, action: giftcardAction.value, amount })
     passResult.value = result
+    noteExpiry(result)
     showGiftcardModal.value = false
     successMsg.value = giftcardAction.value === 'add_giftcard'
       ? `¡${rules.currency} ${amount.toFixed(2)} agregados!`
@@ -184,6 +210,7 @@ async function redeemCoupon() {
   try {
     const result = await passStore.updatePassData({ token: scannedToken.value, action: 'redeem_coupon' })
     passResult.value = result
+    noteExpiry(result)
     successMsg.value = '¡Cupón canjeado correctamente!'
     step.value = 'success'
   } catch (e) {
@@ -248,6 +275,7 @@ async function startScanner() {
   step.value = 'scanning'
   scannedToken.value = null
   passResult.value = null
+  expiryRenewal.value = null
   errorMsg.value = ''
 
   await new Promise((r) => setTimeout(r, 100))
@@ -312,6 +340,7 @@ async function applyAction(action: 'add_stamp' | 'add_points' | 'renew_membershi
       amount: action === 'add_points' ? pointsAmount.value : undefined,
     })
     passResult.value = result
+    noteExpiry(result)
     successMsg.value = getSuccessMessage(action)
     step.value = 'success'
   } catch {
@@ -399,6 +428,21 @@ startScanner()
 
     <!-- ── Confirm ─────────────────────────────────────────── -->
     <div v-else-if="step === 'confirm' && passResult" class="confirm-state">
+
+      <!-- Pase caducado: se informa, pero no impide registrar la visita -->
+      <div v-if="expiredNotice" class="expiry-alert" role="status">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+        </svg>
+        <div>
+          <p class="expiry-alert-title">Pase caducado desde el {{ expiredNotice.since }}</p>
+          <p class="expiry-alert-text">
+            {{ expiredNotice.renewsOnVisit
+              ? 'Puedes registrar la visita normalmente: al hacerlo, su vigencia se renovará automáticamente.'
+              : 'La vigencia de este pase terminó. Revisa con el cliente antes de continuar.' }}
+          </p>
+        </div>
+      </div>
 
       <!-- Pass identity card -->
       <div
@@ -736,6 +780,16 @@ startScanner()
       <div class="result-text">
         <p class="result-title">{{ successMsg }}</p>
         <p class="result-sub">{{ passResult.pass.customerName }}</p>
+      </div>
+
+      <div v-if="expiryRenewal" class="expiry-renewed" role="status">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+        </svg>
+        <div>
+          <p class="expiry-renewed-title">Vigencia renovada hasta el {{ expiryRenewal.until }}</p>
+          <p class="expiry-renewed-text">El pase estaba caducado desde el {{ expiryRenewal.previous }}.</p>
+        </div>
       </div>
 
       <!-- Updated state pill -->
@@ -1362,6 +1416,23 @@ startScanner()
 .result-icon--error   { background: var(--danger-bg); }
 
 .result-text { display: flex; flex-direction: column; gap: 4px; }
+
+/* Caducidad */
+.expiry-alert,
+.expiry-renewed {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  text-align: left;
+}
+.expiry-alert   { background: var(--amber-bg); color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 30%, transparent); margin-bottom: 12px; }
+.expiry-renewed { background: var(--success-bg); color: var(--success); border: 1px solid color-mix(in srgb, var(--success) 30%, transparent); }
+.expiry-alert svg, .expiry-renewed svg { flex-shrink: 0; margin-top: 1px; }
+.expiry-alert-title, .expiry-renewed-title { font-size: 13px; font-weight: 700; margin: 0; }
+.expiry-alert-text,  .expiry-renewed-text  { font-size: 12px; margin: 2px 0 0; color: var(--text-medium); line-height: 1.45; }
 
 .result-title {
   font-size: 17px;

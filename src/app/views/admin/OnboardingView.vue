@@ -70,9 +70,9 @@ async function handleSubmit(dto: OnboardingDto) {
       <!-- Footer -->
       <p style="text-align: center; margin-top: 20px; font-size: 11px; color: rgba(255,255,255,0.4); line-height: 1.5;">
         Al continuar aceptas nuestros
-        <a href="#" style="color: rgba(255,255,255,0.7); text-decoration: none; font-weight: 600;">Términos</a>
+        <RouterLink :to="{ name: 'Terms' }" target="_blank" style="color: rgba(255,255,255,0.7); text-decoration: none; font-weight: 600;">Términos</RouterLink>
         y
-        <a href="#" style="color: rgba(255,255,255,0.7); text-decoration: none; font-weight: 600;">Privacidad</a>
+        <RouterLink :to="{ name: 'Privacy' }" target="_blank" style="color: rgba(255,255,255,0.7); text-decoration: none; font-weight: 600;">Privacidad</RouterLink>
       </p>
     </div>
   </div>

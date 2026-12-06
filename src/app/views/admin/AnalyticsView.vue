@@ -2,7 +2,12 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { apiClient } from '@/infrastructure/http/ApiClient'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
+import { useRouter } from 'vue-router'
 import TCGDrawer from '@/app/components/Shared/TCGDrawer/TCGDrawer.vue'
+import ActivityRow from '@/app/components/Analytics/ActivityRow.vue'
+import ActivityFeedPanel from '@/app/components/Analytics/ActivityFeedPanel.vue'
+import { useActivityFeed } from '@/app/composables/useActivityFeed'
+import type { ActivityItem } from '@/domain/analytics/entities/ActivityItem'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Summary {
@@ -96,19 +101,6 @@ function kindConfig(type: string) {
   }
 }
 
-function activityMessage(evt: ActivityEvent): string {
-  const name = `${evt.passFirstName} ${evt.passLastName}`.trim()
-  switch (evt.type) {
-    case 'stamp_added':    return `${name} recibió un sello`
-    case 'pass_created':   return `${name} se unió con un nuevo pase`
-    case 'redemption':     return `${name} canjeó su recompensa`
-    case 'scan':           return `Pase de ${name} fue escaneado`
-    case 'link_sent':      return `Enlace enviado a ${name}`
-    case 'pass_deleted':   return `El pase de ${name} fue eliminado`
-    case 'stamp_redeemed': return `${name} canjeó sellos acumulados`
-    default:               return `${kindConfig(evt.type).label} — ${name}`
-  }
-}
 
 // ── Event breakdown ────────────────────────────────────────────────────────
 const EVENT_LABELS: Record<string, string> = {
@@ -157,49 +149,6 @@ function shortDate(iso: string) {
 }
 function dayLabel(iso: string) { return DAYS[new Date(iso).getDay()] }
 
-// Short time in local timezone — "09:08 p.m."
-function fmtTimeShort(iso: string) {
-  return new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
-}
-
-// Full human datetime for drawer — "Hoy, 9:08 p.m." / "Ayer, 2:15 p.m." / "2 jun, 8:44 p.m."
-function fmtDateTimeFull(iso: string) {
-  const d   = new Date(iso)
-  const now = new Date()
-  const time = d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
-  if (d.toDateString() === now.toDateString())
-    return `Hoy, ${time}`
-  if (d.toDateString() === new Date(now.getTime() - 86_400_000).toDateString())
-    return `Ayer, ${time}`
-  return d.toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
-
-// ISO string tooltip with UTC label for accessibility
-function fmtIsoLabel(iso: string) {
-  return `${new Date(iso).toLocaleString('es-MX')} (${LOCAL_TZ})`
-}
-
-// Group activity events by local calendar day for drawer
-interface DayGroup { label: string; events: (ActivityEvent & { _idx: number })[] }
-function groupByDay(events: ActivityEvent[]): DayGroup[] {
-  const now  = new Date()
-  const map  = new Map<string, DayGroup>()
-  events.forEach((e, idx) => {
-    const d       = new Date(e.createdAt)
-    const dateKey = d.toDateString()
-    let label: string
-    if (dateKey === now.toDateString())
-      label = 'Hoy'
-    else if (dateKey === new Date(now.getTime() - 86_400_000).toDateString())
-      label = 'Ayer'
-    else
-      label = d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
-    if (!map.has(dateKey)) map.set(dateKey, { label, events: [] })
-    map.get(dateKey)!.events.push({ ...e, _idx: idx })
-  })
-  return Array.from(map.values())
-}
-
 // ── State ──────────────────────────────────────────────────────────────────
 const orgStore       = useOrganizationStore()
 const period         = ref('7d')
@@ -207,6 +156,18 @@ const loading        = ref(false)
 const data           = ref<AnalyticsResponse | null>(null)
 const hoveredBarIdx  = ref<number | null>(null)
 const feedDrawerOpen = ref(false)
+
+// ── Actividad reciente (vista previa; el historial completo vive en el drawer) ──
+const router = useRouter()
+const previewActivity = useActivityFeed({ pageSize: FEED_PREVIEW, active: ref(true) })
+
+function openActivityPass(item: ActivityItem) {
+  router.push({
+    name: 'WalletDetail',
+    params: { id: item.walletId },
+    query: { q: `${item.customerFirstName} ${item.customerLastName}`.trim() },
+  })
+}
 
 // ── Bar chart ──────────────────────────────────────────────────────────────
 const barPoints     = computed(() => data.value?.chartByDay ?? [])
@@ -295,11 +256,7 @@ const donutSegments = computed(() => {
   })
 })
 
-// ── Feed slices ────────────────────────────────────────────────────────────
-const previewFeed  = computed(() => (data.value?.recentActivity ?? []).slice(0, FEED_PREVIEW))
-const drawerFeed   = computed(() => data.value?.recentActivity ?? [])
-const drawerGroups = computed(() => groupByDay(drawerFeed.value))
-const hasMoreFeed  = computed(() => (data.value?.recentActivity.length ?? 0) > FEED_PREVIEW)
+
 
 // ── Export CSV ─────────────────────────────────────────────────────────────
 function exportCSV() {
@@ -548,49 +505,27 @@ onMounted(load)
           <div v-else class="chart-empty">Sin datos para este período</div>
         </div>
 
-        <!-- Activity feed preview -->
+        <!-- Actividad reciente: vista previa en vivo; el historial completo está en el drawer -->
         <div class="card feed-card">
           <div class="feed-head">
             <div>
               <h3 class="card-title">Actividad reciente</h3>
-              <p class="card-sub">Últimos eventos registrados</p>
+              <p class="card-sub">Se actualiza sola · toca un evento para ver el pase</p>
             </div>
-            <button
-              v-if="hasMoreFeed"
-              class="feed-see-all"
-              @click="feedDrawerOpen = true"
-            >
-              Ver todo
-              <span class="feed-badge">{{ data.recentActivity.length }}</span>
-            </button>
+            <button class="feed-see-all" @click="feedDrawerOpen = true">Ver historial</button>
           </div>
 
           <div class="feed-list">
-            <template v-if="previewFeed.length">
-              <div
-                v-for="(evt, i) in previewFeed"
-                :key="i"
-                class="feed-item"
-                :class="{ 'feed-item--sep': i > 0 }"
-              >
-                <div class="feed-icon" :style="{ background: kindConfig(evt.type).bg }">
-                  <svg
-                    width="14" height="14" viewBox="0 0 24 24"
-                    fill="none" :stroke="kindConfig(evt.type).color"
-                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                    v-html="kindConfig(evt.type).icon"
-                  />
-                </div>
-                <div class="feed-body">
-                  <span class="feed-action">{{ activityMessage(evt) }}</span>
-                  <span class="feed-meta">{{ evt.walletName }}</span>
-                </div>
-                <span class="feed-time" :title="fmtIsoLabel(evt.createdAt)">
-                  {{ fmtTimeShort(evt.createdAt) }}
-                </span>
-              </div>
+            <template v-if="previewActivity.items.value.length">
+              <ActivityRow
+                v-for="item in previewActivity.items.value"
+                :key="item.id"
+                :item="item"
+                compact
+                @open="openActivityPass"
+              />
             </template>
-            <div v-else class="feed-empty">
+            <div v-else-if="!previewActivity.loading.value" class="feed-empty">
               <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--border)" stroke-width="1.5" stroke-linecap="round" style="margin: 0 auto 8px;">
                 <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
               </svg>
@@ -598,10 +533,9 @@ onMounted(load)
             </div>
           </div>
 
-          <!-- See all CTA when no badge (≤ FEED_PREVIEW items total) -->
-          <div v-if="previewFeed.length && !hasMoreFeed" class="feed-footer">
-            <button class="feed-footer-btn" @click="feedDrawerOpen = true">
-              Ver detalle completo
+          <div v-if="previewActivity.newCount.value > 0" class="feed-footer">
+            <button class="feed-footer-btn" @click="previewActivity.reload">
+              Hay actividad nueva · actualizar
             </button>
           </div>
         </div>
@@ -739,68 +673,11 @@ onMounted(load)
       v-model="feedDrawerOpen"
       position="end"
       :width="460"
-      title="Actividad reciente"
+      title="Historial de actividad"
     >
       <template #body>
         <div class="drawer-body">
-
-          <!-- Timezone notice -->
-          <div class="tz-notice">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/>
-            </svg>
-            Horarios en tu zona local
-            <span class="tz-badge">{{ LOCAL_TZ }}</span>
-          </div>
-
-          <!-- No events -->
-          <div v-if="!drawerFeed.length" class="drawer-empty">
-            Sin actividad registrada en este período
-          </div>
-
-          <!-- Events grouped by day -->
-          <div v-else class="drawer-groups">
-            <div v-for="group in drawerGroups" :key="group.label" class="drawer-group">
-              <div class="drawer-day-label">{{ group.label }}</div>
-              <div
-                v-for="(evt, idx) in group.events"
-                :key="evt._idx"
-                class="drawer-item"
-                :class="{ 'drawer-item--sep': idx > 0 }"
-              >
-                <div
-                  class="drawer-icon"
-                  :style="{ background: kindConfig(evt.type).bg }"
-                >
-                  <svg
-                    width="16" height="16" viewBox="0 0 24 24"
-                    fill="none" :stroke="kindConfig(evt.type).color"
-                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                    v-html="kindConfig(evt.type).icon"
-                  />
-                </div>
-                <div class="drawer-content">
-                  <div class="drawer-action">{{ activityMessage(evt) }}</div>
-                  <div class="drawer-sub">
-                    <span class="drawer-kind-badge" :style="{ color: kindConfig(evt.type).color, background: kindConfig(evt.type).color + '14' }">
-                      {{ kindConfig(evt.type).label }}
-                    </span>
-                    <span class="drawer-wallet">{{ evt.walletName }}</span>
-                  </div>
-                </div>
-                <div class="drawer-time-col">
-                  <span class="drawer-time" :title="fmtIsoLabel(evt.createdAt)">
-                    {{ fmtDateTimeFull(evt.createdAt) }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Footer note -->
-          <p v-if="drawerFeed.length" class="drawer-limit-note">
-            {{ drawerFeed.length }} evento{{ drawerFeed.length !== 1 ? 's' : '' }} en el período
-          </p>
+          <ActivityFeedPanel :active="feedDrawerOpen" @navigate="feedDrawerOpen = false" />
         </div>
       </template>
     </TCGDrawer>
@@ -1135,76 +1012,11 @@ onMounted(load)
 }
 .feed-see-all:hover { opacity: 0.8; }
 
-.feed-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 700;
-  background: var(--primary-light);
-  color: var(--primary-text);
-  font-variant-numeric: tabular-nums;
-}
-
 .feed-list {
   padding: 0 22px 4px;
   display: flex;
   flex-direction: column;
   flex: 1;
-}
-
-.feed-item {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 11px 0;
-}
-.feed-item--sep { border-top: 1px solid var(--border-subtle); }
-
-.feed-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.feed-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.feed-action {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.35;
-}
-.feed-meta {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.feed-time {
-  font-size: 11px;
-  color: var(--text-faint);
-  white-space: nowrap;
-  flex-shrink: 0;
-  margin-top: 2px;
-  cursor: default;
 }
 
 .feed-empty {
@@ -1335,116 +1147,6 @@ onMounted(load)
 
 /* ── Drawer body ────────────────────────────────────────────────────────── */
 .drawer-body { display: flex; flex-direction: column; gap: 0; }
-
-.tz-notice {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-muted);
-  padding: 10px 4px 16px;
-  border-bottom: 1px solid var(--border-subtle);
-  margin-bottom: 4px;
-}
-.tz-badge {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 5px;
-  background: var(--bg-field);
-  border: 1px solid var(--border);
-  color: var(--text-medium);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  margin-left: 2px;
-}
-
-.drawer-empty {
-  padding: 48px 0;
-  text-align: center;
-  font-size: 13px;
-  color: var(--text-faint);
-}
-
-.drawer-groups { display: flex; flex-direction: column; gap: 20px; padding-top: 8px; }
-.drawer-group  { display: flex; flex-direction: column; gap: 0; }
-
-.drawer-day-label {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-faint);
-  padding: 6px 0 10px;
-}
-
-.drawer-item {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-  padding: 12px 0;
-}
-.drawer-item--sep { border-top: 1px solid var(--border-subtle); }
-
-.drawer-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.drawer-content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-
-.drawer-action {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-ink);
-  line-height: 1.35;
-}
-
-.drawer-sub {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-
-.drawer-kind-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 5px;
-  white-space: nowrap;
-}
-
-.drawer-wallet {
-  font-size: 12px;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.drawer-time-col { flex-shrink: 0; text-align: right; }
-.drawer-time {
-  font-size: 11.5px;
-  color: var(--text-faint);
-  white-space: nowrap;
-  cursor: default;
-  font-variant-numeric: tabular-nums;
-}
-
-.drawer-limit-note {
-  margin: 20px 0 4px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--text-faint);
-}
 
 /* ── Animations ─────────────────────────────────────────────────────────── */
 @keyframes pulse {

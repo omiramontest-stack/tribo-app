@@ -14,6 +14,7 @@ import PassDownloadQRModal from '@/app/components/Admin/PassDownloadQRModal.vue'
 import WalletEditModal from '@/app/components/Wallet/WalletEditModal.vue'
 import WalletTiersPanel from '@/app/components/Wallet/WalletTiersPanel.vue'
 import type { Pass, PassStatus } from '@/domain/pass/entities/Pass'
+import type { PassStatusFilter } from '@/domain/pass/repository/PassRepository'
 
 const route = useRoute()
 const router = useRouter()
@@ -51,15 +52,23 @@ const loadingMore   = ref(false)
 const searching     = ref(false)
 const passesSentinelRef = ref<HTMLElement | null>(null)
 const isMobile = ref(window.matchMedia('(max-width: 767px)').matches)
-const searchQuery = ref('')
+// `?q=` permite llegar con un cliente ya buscado (p. ej. desde el historial de actividad).
+const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const debouncedSearch = useDebounce(searchQuery, 350)
+
+// Con texto de búsqueda se buscan TODOS los pases (activos, completados y archivados):
+// el negocio busca a un cliente, no un estado. Sin texto se lista la pestaña actual.
+const isSearching = computed(() => !!debouncedSearch.value.trim())
+const listStatus = computed<PassStatusFilter>(() => {
+  if (isDaypass.value) return 'active'
+  return isSearching.value ? 'all' : statusTab.value
+})
 
 watch(debouncedSearch, async (query) => {
   passesPage.value = 1
   searching.value = true
   try {
-    const status = isDaypass.value ? 'active' : statusTab.value
-    await passStore.fetchPassesByWallet(id, 1, query, status)
+    await passStore.fetchPassesByWallet(id, 1, query, listStatus.value)
     displayPasses.value = [...passStore.passes]
   } finally {
     searching.value = false
@@ -115,9 +124,14 @@ const stats = computed(() => [
 ])
 
 onMounted(async () => {
+  const walletLoaded = walletStore.fetchWalletById(id)
+  // Con búsqueda inicial hace falta conocer el tipo de wallet para elegir el filtro de estado.
+  const passesLoaded = isSearching.value
+    ? walletLoaded.then(() => passStore.fetchPassesByWallet(id, 1, debouncedSearch.value, listStatus.value))
+    : passStore.fetchPassesByWallet(id, 1, '', 'active')
   await Promise.all([
-    walletStore.fetchWalletById(id),
-    passStore.fetchPassesByWallet(id, 1, '', 'active'),
+    walletLoaded,
+    passesLoaded,
     orgStore.members.length === 0 && orgStore.activeOrgId
       ? orgStore.fetchMembers(orgStore.activeOrgId)
       : Promise.resolve(),
@@ -127,8 +141,7 @@ onMounted(async () => {
 
 async function goToPassesPage(page: number) {
   passesPage.value = page
-  const status = isDaypass.value ? 'active' : statusTab.value
-  await passStore.fetchPassesByWallet(id, page, debouncedSearch.value, status)
+  await passStore.fetchPassesByWallet(id, page, debouncedSearch.value, listStatus.value)
   displayPasses.value = [...passStore.passes]
 }
 
@@ -138,8 +151,7 @@ async function loadMorePasses() {
   loadingMore.value = true
   passesPage.value++
   try {
-    const status = isDaypass.value ? 'active' : statusTab.value
-    await passStore.fetchPassesByWallet(id, passesPage.value, debouncedSearch.value, status)
+    await passStore.fetchPassesByWallet(id, passesPage.value, debouncedSearch.value, listStatus.value)
     displayPasses.value = [...displayPasses.value, ...passStore.passes]
   } finally {
     loadingMore.value = false
@@ -396,7 +408,7 @@ function formatDate(iso: string): string {
             v-model="searchQuery"
             class="search-input"
             type="search"
-            placeholder="Buscar por nombre o teléfono…"
+            placeholder="Buscar por nombre, teléfono o correo…"
             autocomplete="off"
             spellcheck="false"
           />
@@ -409,6 +421,10 @@ function formatDate(iso: string): string {
             </svg>
           </button>
         </div>
+        <p v-if="isSearching && !isDaypass" class="search-scope" aria-live="polite">
+          {{ passStore.passesMeta.total }} {{ passStore.passesMeta.total === 1 ? 'resultado' : 'resultados' }}
+          en todos los pases: activos, completados, archivados y caducados
+        </p>
       </div>
 
       <!-- Active passes -->
@@ -1086,5 +1102,10 @@ function formatDate(iso: string): string {
   font-size: 12px;
   color: var(--text-muted);
   border-top: 1px solid var(--border);
+}
+.search-scope {
+  margin: 6px 2px 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
 </style>

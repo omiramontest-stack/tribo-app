@@ -4,6 +4,7 @@ import { ApiError } from '@/infrastructure/http/ApiClient'
 import { parseApiError } from '@/app/composables/useApiError'
 import type { PassDownloadLink } from '@/domain/pass/entities/PassDownloadLink'
 import { EXPIRING_SOON_SECONDS, secondsUntil } from '@/application/pass/utils/downloadLinkCountdown'
+import { MS_PER_SECOND } from '@/application/common/time'
 
 /**
  * Ciclo de vida del QR de descarga:
@@ -15,7 +16,13 @@ import { EXPIRING_SOON_SECONDS, secondsUntil } from '@/application/pass/utils/do
  */
 export type DownloadLinkPhase = 'idle' | 'loading' | 'ready' | 'downloaded' | 'expired' | 'replaced' | 'error'
 
-const POLL_INTERVAL_MS = 4000
+/** Cada cuánto se consulta si el cliente ya descargó el pase. */
+const POLL_INTERVAL_MS = 4 * MS_PER_SECOND
+/** La cuenta regresiva se refresca cada segundo. */
+const TICK_INTERVAL_MS = MS_PER_SECOND
+
+const HTTP_NOT_FOUND = 404
+const HTTP_TOO_MANY_REQUESTS = 429
 
 export function usePassDownloadLink() {
   const passStore = usePassStore()
@@ -69,7 +76,7 @@ export function usePassDownloadLink() {
     } catch (e) {
       // Un 404 significa que el link ya no existe para este pase: tratarlo como reemplazado.
       // Fallas de red puntuales se ignoran; el siguiente sondeo lo vuelve a intentar.
-      if (current === generation && e instanceof ApiError && e.status === 404) finish('replaced')
+      if (current === generation && e instanceof ApiError && e.status === HTTP_NOT_FOUND) finish('replaced')
     } finally {
       polling = false
     }
@@ -93,17 +100,17 @@ export function usePassDownloadLink() {
       const created = await passStore.createDownloadLink(token)
       if (current !== generation) return
       link.value = created
-      deadline = Date.now() + created.expiresInSeconds * 1000
+      deadline = Date.now() + created.expiresInSeconds * MS_PER_SECOND
       totalSeconds.value = created.expiresInSeconds
       phase.value = 'ready'
       tick()
-      tickTimer = setInterval(tick, 1000)
+      tickTimer = setInterval(tick, TICK_INTERVAL_MS)
       pollTimer = setInterval(() => void poll(), POLL_INTERVAL_MS)
       document.addEventListener('visibilitychange', onVisibilityChange)
     } catch (e) {
       if (current !== generation) return
       link.value = null
-      errorMessage.value = e instanceof ApiError && e.status === 429
+      errorMessage.value = e instanceof ApiError && e.status === HTTP_TOO_MANY_REQUESTS
         ? 'Generaste demasiados códigos seguidos. Espera un minuto e inténtalo de nuevo.'
         : parseApiError(e)
       phase.value = 'error'
