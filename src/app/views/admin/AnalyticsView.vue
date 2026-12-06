@@ -3,9 +3,13 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { apiClient } from '@/infrastructure/http/ApiClient'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
 import { useRouter } from 'vue-router'
-import TCGDrawer from '@/app/components/Shared/TCGDrawer/TCGDrawer.vue'
+import DateRangePicker from '@/app/components/Shared/DateRangePicker.vue'
+import {
+  DEFAULT_DATE_RANGE_PRESET, presetSelection, selectionLabel, selectionQuery, selectionSlug,
+  type DateRangeSelection,
+} from '@/application/analytics/dateRange'
 import ActivityRow from '@/app/components/Analytics/ActivityRow.vue'
-import ActivityFeedPanel from '@/app/components/Analytics/ActivityFeedPanel.vue'
+import ActivityHistoryDrawer from '@/app/components/Analytics/ActivityHistoryDrawer.vue'
 import { useActivityFeed } from '@/app/composables/useActivityFeed'
 import type { ActivityItem } from '@/domain/analytics/entities/ActivityItem'
 
@@ -36,12 +40,8 @@ interface AnalyticsResponse {
 }
 
 // ── UI constants ───────────────────────────────────────────────────────────
-const PERIODS = [
-  { key: '7d',  label: '7 días' },
-  { key: '30d', label: '30 días' },
-  { key: '90d', label: '90 días' },
-  { key: '1y',  label: '1 año' },
-]
+/** Hasta este número de días el gráfico muestra el nombre del día y el valor de cada barra. */
+const DAILY_DETAIL_MAX_DAYS = 7
 const FEED_PREVIEW = 5
 
 // ── Activity config ────────────────────────────────────────────────────────
@@ -151,7 +151,7 @@ function dayLabel(iso: string) { return DAYS[new Date(iso).getDay()] }
 
 // ── State ──────────────────────────────────────────────────────────────────
 const orgStore       = useOrganizationStore()
-const period         = ref('7d')
+const range          = ref<DateRangeSelection>(presetSelection(DEFAULT_DATE_RANGE_PRESET))
 const loading        = ref(false)
 const data           = ref<AnalyticsResponse | null>(null)
 const hoveredBarIdx  = ref<number | null>(null)
@@ -175,12 +175,11 @@ const barMax        = computed(() => Math.max(...barPoints.value.map(p => p.coun
 const totalBarScans = computed(() => barPoints.value.reduce((s, p) => s + p.count, 0))
 const hoveredBar    = computed(() => hoveredBarIdx.value !== null ? barPoints.value[hoveredBarIdx.value] : null)
 
-const xLabelStep = computed(() => {
-  const n = barPoints.value.length
-  if (n <= 10) return 1
-  if (n <= 31) return 5
-  return 15
-})
+const showDailyDetail = computed(() => barPoints.value.length <= DAILY_DETAIL_MAX_DAYS)
+
+/** Máximo de fechas visibles en el eje X: el paso se ajusta al largo del rango. */
+const MAX_X_LABELS = 10
+const xLabelStep = computed(() => Math.max(1, Math.ceil(barPoints.value.length / MAX_X_LABELS)))
 
 function barPct(count: number) {
   return count === 0 ? 0 : Math.max((count / barMax.value) * 100, 2)
@@ -264,7 +263,7 @@ function exportCSV() {
 
   const d     = data.value
   const org   = orgStore.activeOrg?.name ?? 'organizacion'
-  const label = PERIODS.find(p => p.key === period.value)?.label ?? period.value
+  const label = selectionLabel(range.value)
   const rows: string[][] = []
 
   const esc = (v: string | number) => {
@@ -329,7 +328,7 @@ function exportCSV() {
   const blob     = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
   const url      = URL.createObjectURL(blob)
   const a        = document.createElement('a')
-  const filename = `analitica-${org.toLowerCase().replace(/\s+/g, '-')}-${period.value}-${new Date().toISOString().slice(0, 10)}.csv`
+  const filename = `analitica-${org.toLowerCase().replace(/\s+/g, '-')}-${selectionSlug(range.value)}.csv`
   a.href         = url
   a.download     = filename
   a.click()
@@ -343,7 +342,7 @@ async function load() {
   loading.value = true
   try {
     data.value = await apiClient.get<AnalyticsResponse>(
-      `/organizations/${orgId}/analytics?period=${period.value}`
+      `/organizations/${orgId}/analytics?${selectionQuery(range.value)}`
     )
   } catch {
     data.value = null
@@ -352,7 +351,7 @@ async function load() {
   }
 }
 
-watch(period, load)
+watch(range, load)
 onMounted(load)
 </script>
 
@@ -361,15 +360,7 @@ onMounted(load)
 
     <!-- ── Controls ─────────────────────────────────────────────────────── -->
     <div class="controls-row">
-      <div class="period-tabs">
-        <button
-          v-for="p in PERIODS"
-          :key="p.key"
-          class="period-tab"
-          :class="{ 'period-tab--active': period === p.key }"
-          @click="period = p.key"
-        >{{ p.label }}</button>
-      </div>
+      <DateRangePicker v-model="range" />
       <button class="export-btn" :disabled="!data" @click="exportCSV">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
@@ -477,7 +468,7 @@ onMounted(load)
                       {{ shortDate(point.date) }}
                     </div>
                     <span
-                      v-if="period === '7d' && point.count > 0"
+                      v-if="showDailyDetail && point.count > 0"
                       class="bar-val"
                       :class="{ 'bar-val--active': hoveredBarIdx === i }"
                     >{{ point.count }}</span>
@@ -495,7 +486,7 @@ onMounted(load)
               <div class="bar-xlabels">
                 <div v-for="(point, i) in barPoints" :key="i" class="bar-xl-col">
                   <template v-if="i % xLabelStep === 0 || i === barPoints.length - 1">
-                    <span v-if="period === '7d'" class="bar-xl-day" :class="{ 'bar-xl--active': hoveredBarIdx === i }">{{ dayLabel(point.date) }}</span>
+                    <span v-if="showDailyDetail" class="bar-xl-day" :class="{ 'bar-xl--active': hoveredBarIdx === i }">{{ dayLabel(point.date) }}</span>
                     <span class="bar-xl-date" :class="{ 'bar-xl--active': hoveredBarIdx === i }">{{ shortDate(point.date) }}</span>
                   </template>
                 </div>
@@ -669,18 +660,7 @@ onMounted(load)
     </div>
 
     <!-- ── Activity drawer ───────────────────────────────────────────────── -->
-    <TCGDrawer
-      v-model="feedDrawerOpen"
-      position="end"
-      :width="460"
-      title="Historial de actividad"
-    >
-      <template #body>
-        <div class="drawer-body">
-          <ActivityFeedPanel :active="feedDrawerOpen" @navigate="feedDrawerOpen = false" />
-        </div>
-      </template>
-    </TCGDrawer>
+    <ActivityHistoryDrawer v-model="feedDrawerOpen" />
 
   </div>
 </template>
@@ -701,29 +681,6 @@ onMounted(load)
   gap: 12px;
   flex-wrap: wrap;
 }
-
-.period-tabs {
-  display: flex;
-  gap: 3px;
-  padding: 4px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
-
-.period-tab {
-  padding: 7px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  border: none;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-  font-family: inherit;
-  background: transparent;
-  color: var(--text-muted);
-}
-.period-tab--active { background: var(--primary); color: #fff; }
 
 .export-btn {
   display: flex;
@@ -1146,7 +1103,6 @@ onMounted(load)
 .empty-sub   { font-size: 12.5px; color: var(--text-faint); margin: 0; }
 
 /* ── Drawer body ────────────────────────────────────────────────────────── */
-.drawer-body { display: flex; flex-direction: column; gap: 0; }
 
 /* ── Animations ─────────────────────────────────────────────────────────── */
 @keyframes pulse {

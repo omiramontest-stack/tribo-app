@@ -1,4 +1,4 @@
-import type { ActivityExport, ActivityFilters, ActivityPage } from '@/domain/analytics/entities/ActivityItem'
+import type { ActivityFilters, ActivityPage } from '@/domain/analytics/entities/ActivityItem'
 
 export interface ActivityQuery {
   organizationId: string
@@ -9,5 +9,4 @@ export interface ActivityQuery {
 
 export interface ActivityRepository {
   list(query: ActivityQuery): Promise<ActivityPage>
-  exportCsv(organizationId: string, filters: ActivityFilters): Promise<ActivityExport>
 }

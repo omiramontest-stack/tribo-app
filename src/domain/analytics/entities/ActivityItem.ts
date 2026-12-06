@@ -52,10 +52,3 @@ export interface ActivityPage {
   items: ActivityItem[]
   nextCursor: string | null
 }
-
-export interface ActivityExport {
-  file: Blob
-  filename: string
-  /** La API recortó el archivo al máximo de filas permitido. */
-  truncated: boolean
-}

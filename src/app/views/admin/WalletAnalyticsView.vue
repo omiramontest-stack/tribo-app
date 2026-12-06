@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
+import DateRangePicker from '@/app/components/Shared/DateRangePicker.vue'
+import {
+  DEFAULT_DATE_RANGE_PRESET, presetSelection, selectionQuery, type DateRangeSelection,
+} from '@/application/analytics/dateRange'
 import { useRoute, useRouter } from 'vue-router'
 import { apiClient } from '@/infrastructure/http/ApiClient'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
@@ -34,13 +38,7 @@ interface WalletAnalyticsResponse {
   insights: WalletInsights
 }
 
-const periods = [
-  { key: '7d',  label: '7 días' },
-  { key: '30d', label: '30 días' },
-  { key: '90d', label: '90 días' },
-  { key: '1y',  label: '1 año' },
-]
-const period  = ref('7d')
+const range   = ref<DateRangeSelection>(presetSelection(DEFAULT_DATE_RANGE_PRESET))
 const loading = ref(false)
 const data    = ref<WalletAnalyticsResponse | null>(null)
 
@@ -110,7 +108,7 @@ async function load() {
   loading.value = true
   try {
     data.value = await apiClient.get<WalletAnalyticsResponse>(
-      `/organizations/${orgId}/wallets/${walletId}/analytics?period=${period.value}`
+      `/organizations/${orgId}/wallets/${walletId}/analytics?${selectionQuery(range.value)}`
     )
   } catch {
     data.value = null
@@ -119,7 +117,7 @@ async function load() {
   }
 }
 
-watch(period, load)
+watch(range, load)
 onMounted(load)
 </script>
 
@@ -134,15 +132,7 @@ onMounted(load)
       >
         ← Volver
       </button>
-      <div style="display: flex; gap: 6px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; padding: 4px;">
-        <button
-          v-for="p in periods"
-          :key="p.key"
-          style="padding: 6px 14px; border-radius: 7px; font-size: 12.5px; font-weight: 600; border: none; cursor: pointer; transition: background 0.12s, color 0.12s; font-family: inherit;"
-          :style="period === p.key ? { background: 'var(--primary)', color: 'var(--bg-surface)' } : { background: 'transparent', color: 'var(--text-muted)' }"
-          @click="period = p.key"
-        >{{ p.label }}</button>
-      </div>
+      <DateRangePicker v-model="range" />
     </div>
 
     <!-- Loading skeleton -->
