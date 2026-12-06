@@ -695,6 +695,7 @@ onMounted(load)
         :error="dashboard.error.value"
         @remove="dashboard.removeWidget"
         @retry="dashboard.reload"
+        @reorder="dashboard.reorderWidget"
       />
       <button v-else type="button" class="discover-card" @click="customizeOpen = true">
         <span class="discover-icon" aria-hidden="true">+</span>

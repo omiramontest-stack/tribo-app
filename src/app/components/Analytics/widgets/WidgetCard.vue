@@ -7,8 +7,16 @@ defineProps<{
   loading?: boolean
   /** Mensaje cuando la sección no tiene datos en el periodo. */
   emptyMessage?: string | null
+  /** Muestra el asa para reordenar arrastrando (o con flechas del teclado). */
+  draggable?: boolean
+  /** id del asa, para devolverle el foco después de moverla con el teclado. */
+  handleId?: string
 }>()
-const emit = defineEmits<{ remove: [] }>()
+const emit = defineEmits<{
+  remove: []
+  dragStart: [event: PointerEvent]
+  dragKey: [event: KeyboardEvent]
+}>()
 
 const SKELETON_LINES = 3
 </script>
@@ -16,6 +24,22 @@ const SKELETON_LINES = 3
 <template>
   <section class="wc">
     <header class="wc-head">
+      <button
+        v-if="draggable"
+        :id="handleId"
+        type="button"
+        class="wc-handle"
+        :title="`Arrastra para mover ${title}`"
+        :aria-label="`Mover ${title}. Usa las flechas para cambiar su posición.`"
+        @pointerdown="emit('dragStart', $event)"
+        @keydown="emit('dragKey', $event)"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/>
+          <circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/>
+          <circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/>
+        </svg>
+      </button>
       <span class="wc-icon" aria-hidden="true">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="icon" />
       </span>
@@ -48,6 +72,23 @@ const SKELETON_LINES = 3
   min-width: 0;
 }
 .wc-head { display: flex; align-items: flex-start; gap: 12px; }
+.wc-handle {
+  width: 24px;
+  height: 34px;
+  margin-left: -8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-faint);
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  flex-shrink: 0;
+  /* Sin esto, en pantallas táctiles el gesto haría scroll en vez de arrastrar. */
+  touch-action: none;
+}
+.wc-handle:hover, .wc-handle:focus-visible { color: var(--text-ink); background: var(--bg-page); outline: none; }
+.wc-handle:active { cursor: grabbing; }
 .wc-icon {
   width: 34px;
   height: 34px;

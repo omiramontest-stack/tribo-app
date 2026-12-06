@@ -4,6 +4,7 @@ import analyticsTypes from '@/infrastructure/analytics/di/types'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
 import { useToast } from '@/app/composables/useToast'
 import { parseApiError } from '@/app/composables/useApiError'
+import { moveItem } from '@/application/common/reorder'
 import { findAnalyticsWidget, isAnalyticsWidgetId, type AnalyticsWidgetId } from '@/app/config/analyticsWidgets'
 import type UseCase from '@/application/common/useCase/UseCase'
 import type { DateRangeSelection } from '@/application/analytics/dateRange'
@@ -108,13 +109,24 @@ export function useAnalyticsDashboard({ range, walletId }: AnalyticsDashboardOpt
     void updateLayout({ ...layout.value, widgets: layout.value.widgets.filter(w => w !== id) })
   }
 
+  function persistOrder(widgetsInOrder: string[]) {
+    if (widgetsInOrder.join() === layout.value.widgets.join()) return
+    void updateLayout({ ...layout.value, widgets: widgetsInOrder })
+  }
+
   function moveWidget(id: AnalyticsWidgetId, direction: MoveDirection) {
-    const list = [...layout.value.widgets]
+    const list = layout.value.widgets
     const from = list.indexOf(id)
-    const to = from + direction
-    if (from === -1 || to < 0 || to >= list.length) return
-    ;[list[from], list[to]] = [list[to], list[from]]
-    void updateLayout({ ...layout.value, widgets: list })
+    persistOrder(moveItem(list, from, from + direction))
+  }
+
+  /**
+   * Coloca `id` en el lugar de `targetId` (arrastrar y soltar). Se usan ids y no índices
+   * porque el layout guardado puede tener secciones que esta versión del panel no muestra.
+   */
+  function reorderWidget(id: AnalyticsWidgetId, targetId: AnalyticsWidgetId) {
+    const list = layout.value.widgets
+    persistOrder(moveItem(list, list.indexOf(id), list.indexOf(targetId)))
   }
 
   function setCompareWithPrevious(enabled: boolean) {
@@ -134,6 +146,6 @@ export function useAnalyticsDashboard({ range, walletId }: AnalyticsDashboardOpt
 
   return {
     layout, widgets, compareWithPrevious, isCustomized, sections, loading, error,
-    addWidget, removeWidget, moveWidget, setCompareWithPrevious, resetToClassic, reload: loadSections,
+    addWidget, removeWidget, moveWidget, reorderWidget, setCompareWithPrevious, resetToClassic, reload: loadSections,
   }
 }
