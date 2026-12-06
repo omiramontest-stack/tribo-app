@@ -5,7 +5,7 @@ import type { AnalyticsSectionId } from '@/domain/analytics/entities/AnalyticsSe
  * decide cuáles agregar desde "Personalizar". Cada widget declara qué datos necesita,
  * así la API calcula solo lo que se muestra.
  */
-export const ANALYTICS_WIDGET_IDS = ['insights', 'opportunities', 'funnel', 'heatmap', 'topCustomers', 'tiers'] as const
+export const ANALYTICS_WIDGET_IDS = ['insights', 'revenue', 'opportunities', 'funnel', 'heatmap', 'topCustomers', 'tiers'] as const
 export type AnalyticsWidgetId = typeof ANALYTICS_WIDGET_IDS[number]
 
 export interface AnalyticsWidgetDef {
@@ -26,6 +26,14 @@ export const ANALYTICS_WIDGETS: readonly AnalyticsWidgetDef[] = [
     description: 'Lo más importante en frases claras: qué subió, qué bajó y tu mejor momento.',
     icon: '<path d="M9 18h6M10 22h4M12 2a7 7 0 00-4 12.7V17h8v-2.3A7 7 0 0012 2z"/>',
     requires: ['comparison', 'heatmap'],
+    wide: true,
+  },
+  {
+    id: 'revenue',
+    title: 'Ganancias',
+    description: 'Ventas registradas, estimados con tu ticket promedio, costo de premios y retorno del programa.',
+    icon: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>',
+    requires: ['revenue'],
     wide: true,
   },
   {

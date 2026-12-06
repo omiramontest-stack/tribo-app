@@ -10,6 +10,7 @@ import type { CashbackTransaction } from '@/domain/pass/repository/PassRepositor
 import { PassErrorCodes } from '@/application/pass/error/enum/PassErrorCodes'
 import { walletTypeConfig } from '@/app/config/walletTypeConfig'
 import { extendsOnVisit, isPassExpired, passExpiresAt } from '@/domain/pass/passExpiry'
+import { MAX_MONEY_AMOUNT, walletSettingsOf } from '@/domain/wallet/entities/WalletSettings'
 import type { UpdatePassDataResult } from '@/application/pass/useCase/UpdatePassDataUseCase'
 
 type ScanStep = 'scanning' | 'confirm' | 'success' | 'error'
@@ -20,6 +21,8 @@ const PASS_ERROR_MESSAGES: Record<string, string> = {
   [PassErrorCodes.COUPON_ALREADY_USED]:  'Este cupón ya fue canjeado.',
   [PassErrorCodes.COUPON_EXPIRED]:       'Este cupón ha expirado.',
   [PassErrorCodes.ALREADY_USED]:         'Este pase ya fue utilizado.',
+  [PassErrorCodes.STAMPS_PER_SCAN_EXCEEDED]: 'Son más sellos de los que permite esta wallet por escaneo.',
+  [PassErrorCodes.PURCHASE_AMOUNT_REQUIRED]: 'Esta wallet pide el monto de la compra para registrar la visita.',
 }
 
 function resolvePassError(e: unknown, fallback: string): string {
@@ -37,6 +40,39 @@ const scannedToken = ref<string | null>(null)
 const passResult = ref<PassWithWallet | null>(null)
 const errorMsg = ref('')
 const pointsAmount = ref(1)
+
+// ── Configuración de la wallet: varios sellos por escaneo y monto de compra ────
+/** Tipos de pase en los que cada escaneo es una visita con posible compra. */
+const VISIT_PASS_TYPES = new Set(['stamps', 'points', 'bundle', 'membership'])
+const scanSettings = computed(() => walletSettingsOf(passResult.value?.wallet ?? {}))
+const stampQuantity = ref(1)
+const purchaseInput = ref('')
+
+/** Máximo de sellos en este escaneo: lo que permite la wallet sin pasarse de la tarjeta. */
+const maxStampsNow = computed(() => {
+  const data = passResult.value?.pass.data
+  if (!data || data.type !== 'stamps') return 1
+  const remaining = (passResult.value!.wallet.rules as StampsRules).totalStamps - data.currentStamps
+  return Math.max(1, Math.min(scanSettings.value.maxStampsPerScan, remaining))
+})
+const askPurchase = computed(() =>
+  scanSettings.value.purchaseAmount !== 'off' && VISIT_PASS_TYPES.has(passResult.value?.pass.data.type ?? ''))
+const purchaseRequired = computed(() => askPurchase.value && scanSettings.value.purchaseAmount === 'required')
+const purchaseAmount = computed<number | undefined>(() => {
+  const value = Number(purchaseInput.value)
+  return purchaseInput.value.trim() && Number.isFinite(value) && value > 0 && value <= MAX_MONEY_AMOUNT ? value : undefined
+})
+/** El botón de registrar se habilita solo si el monto obligatorio es válido. */
+const purchaseReady = computed(() => !purchaseRequired.value || purchaseAmount.value !== undefined)
+
+function resetVisitInputs() {
+  stampQuantity.value = 1
+  purchaseInput.value = ''
+}
+
+function visitExtras() {
+  return { purchaseAmount: askPurchase.value ? purchaseAmount.value : undefined }
+}
 const loading = ref(false)
 const successMsg = ref('')
 
@@ -162,7 +198,7 @@ async function useBundle() {
   if (!scannedToken.value) return
   loading.value = true
   try {
-    const result = await passStore.updatePassData({ token: scannedToken.value, action: 'use_bundle' })
+    const result = await passStore.updatePassData({ token: scannedToken.value, action: 'use_bundle', ...visitExtras() })
     passResult.value = result
     noteExpiry(result)
     successMsg.value = '¡Uso registrado correctamente!'
@@ -276,6 +312,7 @@ async function startScanner() {
   scannedToken.value = null
   passResult.value = null
   expiryRenewal.value = null
+  resetVisitInputs()
   errorMsg.value = ''
 
   await new Promise((r) => setTimeout(r, 100))
@@ -334,25 +371,27 @@ async function applyAction(action: 'add_stamp' | 'add_points' | 'renew_membershi
   if (!scannedToken.value) return
   loading.value = true
   try {
+    const quantity = action === 'add_stamp' ? stampQuantity.value : undefined
     const result = await passStore.updatePassData({
       token: scannedToken.value,
       action,
-      amount: action === 'add_points' ? pointsAmount.value : undefined,
+      amount: action === 'add_points' ? pointsAmount.value : quantity,
+      ...visitExtras(),
     })
     passResult.value = result
     noteExpiry(result)
-    successMsg.value = getSuccessMessage(action)
+    successMsg.value = getSuccessMessage(action, quantity)
     step.value = 'success'
-  } catch {
-    errorMsg.value = 'No se pudo actualizar el pase.'
+  } catch (e) {
+    errorMsg.value = resolvePassError(e, 'No se pudo actualizar el pase.')
     step.value = 'error'
   } finally {
     loading.value = false
   }
 }
 
-function getSuccessMessage(action: 'add_stamp' | 'add_points' | 'renew_membership'): string {
-  if (action === 'add_stamp') return '¡Sello agregado correctamente!'
+function getSuccessMessage(action: 'add_stamp' | 'add_points' | 'renew_membership', stamps = 1): string {
+  if (action === 'add_stamp') return stamps > 1 ? `¡${stamps} sellos agregados!` : '¡Sello agregado correctamente!'
   if (action === 'add_points') return `¡${pointsAmount.value} ${(passResult.value!.wallet.rules as PointsRules).pointsLabel} agregados!`
   return '¡Visita registrada!'
 }
@@ -584,6 +623,28 @@ startScanner()
       <!-- Action buttons -->
       <div class="action-group">
 
+        <!-- Monto de la compra (si la wallet lo pide) -->
+        <label v-if="askPurchase && passResult.pass.status !== 'completed'" class="purchase-field">
+          <span class="purchase-label">
+            Monto de la compra
+            <span class="purchase-tag">{{ purchaseRequired ? 'Obligatorio' : 'Opcional' }}</span>
+          </span>
+          <span class="purchase-input-wrap">
+            <span class="purchase-currency">{{ scanSettings.currency }}</span>
+            <input
+              v-model="purchaseInput"
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="0.01"
+              :max="MAX_MONEY_AMOUNT"
+              placeholder="0.00"
+              class="purchase-input"
+              :aria-required="purchaseRequired"
+            />
+          </span>
+        </label>
+
         <!-- Stamps -->
         <template v-if="passResult.pass.data.type === 'stamps'">
           <div v-if="passResult.pass.status === 'completed'" class="completed-state">
@@ -595,17 +656,24 @@ startScanner()
               {{ loading ? 'Procesando…' : 'Reclamar premio' }}
             </button>
           </div>
-          <button
-            v-else
-            class="btn-action-primary"
-            :disabled="loading"
-            @click="applyAction('add_stamp')"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-              <path d="M12 5v14M5 12h14"/>
-            </svg>
-            {{ loading ? 'Agregando…' : 'Agregar sello' }}
-          </button>
+          <div v-else class="points-row">
+            <!-- Varios sellos en un escaneo (si la wallet lo permite) -->
+            <div v-if="maxStampsNow > 1" class="stepper-wrap" aria-label="Sellos a agregar">
+              <button type="button" class="stepper-btn" :disabled="stampQuantity <= 1" aria-label="Menos sellos" @click="stampQuantity = Math.max(1, stampQuantity - 1)">−</button>
+              <span class="stepper-input stepper-value" aria-live="polite">{{ stampQuantity }}</span>
+              <button type="button" class="stepper-btn" :disabled="stampQuantity >= maxStampsNow" aria-label="Más sellos" @click="stampQuantity = Math.min(maxStampsNow, stampQuantity + 1)">+</button>
+            </div>
+            <button
+              class="btn-action-primary"
+              :disabled="loading || !purchaseReady"
+              @click="applyAction('add_stamp')"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+              {{ loading ? 'Agregando…' : stampQuantity > 1 ? `Agregar ${stampQuantity} sellos` : 'Agregar sello' }}
+            </button>
+          </div>
         </template>
 
         <!-- Points -->
@@ -627,7 +695,7 @@ startScanner()
             </div>
             <button
               class="btn-action-primary"
-              :disabled="loading || pointsAmount < 1"
+              :disabled="loading || pointsAmount < 1 || !purchaseReady"
               @click="applyAction('add_points')"
             >
               {{ loading ? 'Agregando…' : `+ Agregar ${(passResult.wallet.rules as PointsRules).pointsLabel}` }}
@@ -639,7 +707,7 @@ startScanner()
         <button
           v-else-if="passResult.pass.data.type === 'membership'"
           class="btn-action-primary"
-          :disabled="loading"
+          :disabled="loading || !purchaseReady"
           v-write @click="applyAction('renew_membership')"
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -685,7 +753,7 @@ startScanner()
             v-else
             class="btn-action-primary"
             :class="{ 'btn-disabled': passResult.pass.data.remainingUses <= 0 }"
-            :disabled="loading || passResult.pass.data.remainingUses <= 0"
+            :disabled="loading || passResult.pass.data.remainingUses <= 0 || !purchaseReady"
             @click="useBundle"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1246,6 +1314,24 @@ startScanner()
 
 /* Action group */
 .action-group { display: flex; flex-direction: column; gap: 10px; }
+
+/* Monto de la compra */
+.purchase-field { display: flex; flex-direction: column; gap: 6px; }
+.purchase-label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-ink); }
+.purchase-tag { padding: 1px 8px; border-radius: 999px; background: var(--bg-subtle); font-size: 11px; font-weight: 600; color: var(--text-muted); }
+.purchase-input-wrap {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+.purchase-input-wrap:focus-within { border-color: var(--primary-mid); }
+.purchase-currency { padding: 0 12px; font-size: 13px; font-weight: 700; color: var(--text-muted); border-right: 1.5px solid var(--border); height: 100%; display: grid; place-items: center; background: var(--bg-page); }
+.purchase-input { flex: 1; min-width: 0; height: 100%; padding: 0 12px; border: none; outline: none; background: transparent; font: inherit; font-size: 18px; font-weight: 700; color: var(--text-ink); }
+.stepper-value { display: grid; place-items: center; }
 
 .points-row {
   display: flex;

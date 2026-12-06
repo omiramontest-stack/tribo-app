@@ -68,3 +68,12 @@ export function formatNumber(value: number): string {
 export function formatPercent(value: number): string {
   return `${value.toLocaleString(LOCALE, { maximumFractionDigits: 1 })}%`
 }
+
+/** "$1,250.00" en la moneda indicada (MXN por defecto). */
+export function formatMoney(value: number, currency: string): string {
+  try {
+    return value.toLocaleString(LOCALE, { style: 'currency', currency, maximumFractionDigits: 2 })
+  } catch {
+    return `${currency} ${value.toLocaleString(LOCALE, { maximumFractionDigits: 2 })}`
+  }
+}

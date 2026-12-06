@@ -6,6 +6,8 @@ import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 import { parseApiError } from '@/app/composables/useApiError'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
 import ThemeEditor from '@/app/components/Wallet/ThemeEditor.vue'
+import WalletSettingsForm from '@/app/components/Wallet/WalletSettingsForm.vue'
+import { walletSettingsOf, type WalletSettings } from '@/domain/wallet/entities/WalletSettings'
 import WalletPassPreview from '@/app/components/Wallet/WalletPassPreview.vue'
 import TextColorField from '@/app/components/Wallet/TextColorField.vue'
 import { readTextColors, textContrastIssues } from '@/application/wallet/utils/walletTextColor'
@@ -51,7 +53,7 @@ const wt = computed(
 )
 
 // ─── Tab navigation ────────────────────────────────────────────────────────────
-type Tab = 'brand' | 'rules' | 'design'
+type Tab = 'brand' | 'rules' | 'design' | 'settings'
 const activeTab = ref<Tab>('brand')
 
 // ─── Form state ────────────────────────────────────────────────────────────────
@@ -64,6 +66,7 @@ interface EditForm {
   businessRules: string
   rules: WalletRules
   theme: WalletThemeOverrides
+  settings: WalletSettings
 }
 
 /**
@@ -81,6 +84,7 @@ function buildForm(w: Wallet): EditForm {
     businessRules: w.businessRules ?? '',
     rules:         JSON.parse(JSON.stringify(w.rules)) as WalletRules,
     theme:         design.theme,
+    settings:      walletSettingsOf(w),
   }
 }
 
@@ -137,8 +141,11 @@ async function save() {
       rules:         form.rules,
       theme:         design.theme,
     })
+    // Escaneo y ganancias van por su propio endpoint (no reenvía los pases) y solo si cambiaron.
+    const settingsChanged = JSON.stringify(form.settings) !== JSON.stringify(walletSettingsOf(props.wallet))
+    const result = settingsChanged ? await walletStore.updateWalletSettings(props.wallet.id, form.settings) : updated
     apiSuccess.value = true
-    emit('updated', updated)
+    emit('updated', result)
     setTimeout(() => emit('update:modelValue', false), 900)
   } catch (e) {
     apiError.value = parseApiError(e)
@@ -218,6 +225,16 @@ function close() {
               <path d="M12 22s-5-2-5-10M12 22s5-2 5-10M6.5 8.5l3.5 7M17.5 8.5l-3.5 7"/>
             </svg>
             Contacto
+          </button>
+          <button
+            class="tab-btn"
+            :class="{ 'tab-btn--active': activeTab === 'settings' }"
+            @click="activeTab = 'settings'"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
+            </svg>
+            Escaneo y ganancias
           </button>
         </div>
 
@@ -387,6 +404,15 @@ function close() {
                 Estos ajustes son opcionales — los campos vacíos usan los valores de "Marca".
               </p>
               <ThemeEditor v-model:theme="form.theme" :base="themeBase" mode="wallet" />
+            </section>
+          </template>
+
+          <!-- ── Tab: Escaneo y ganancias ─────────────────────────────────── -->
+          <template v-else-if="activeTab === 'settings'">
+            <section class="form-section">
+              <p class="section-title">Escaneo y ganancias</p>
+              <p class="section-hint">Opcional. No cambia el diseño del pase ni cómo lo ven tus clientes.</p>
+              <WalletSettingsForm v-model="form.settings" :wallet-type="wallet.type" />
             </section>
           </template>
 

@@ -43,4 +43,8 @@ export class WalletStorageRepository implements WalletRepository {
       wallets.filter((w) => w.id !== id),
     )
   }
+
+  async updateSettings(): Promise<Wallet> {
+    throw new Error('updateSettings not supported in storage repository')
+  }
 }

@@ -1,6 +1,7 @@
 import 'reflect-metadata'
 import { injectable } from 'inversify'
 
+import type { WalletSettings } from '@/domain/wallet/entities/WalletSettings'
 import type { WalletRepository } from '@/domain/wallet/repository/WalletRepository'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
 import type { UpdateWalletDto } from '@/application/wallet/dto/UpdateWalletDto'
@@ -28,6 +29,10 @@ export class WalletHttpRepository implements WalletRepository {
 
   async update(orgId: string, id: string, dto: UpdateWalletDto): Promise<Wallet> {
     return apiClient.put<Wallet>(`/organizations/${orgId}/wallets/${id}`, dto)
+  }
+
+  async updateSettings(orgId: string, id: string, changes: Partial<WalletSettings>): Promise<Wallet> {
+    return apiClient.patch<Wallet>(`/organizations/${orgId}/wallets/${id}/settings`, changes)
   }
 
   async delete(orgId: string, id: string): Promise<void> {

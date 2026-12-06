@@ -6,6 +6,7 @@ import FunnelWidget from '@/app/components/Analytics/widgets/FunnelWidget.vue'
 import HeatmapWidget from '@/app/components/Analytics/widgets/HeatmapWidget.vue'
 import TopCustomersWidget from '@/app/components/Analytics/widgets/TopCustomersWidget.vue'
 import TiersWidget from '@/app/components/Analytics/widgets/TiersWidget.vue'
+import RevenueWidget from '@/app/components/Analytics/widgets/RevenueWidget.vue'
 import { findAnalyticsWidget, type AnalyticsWidgetId } from '@/app/config/analyticsWidgets'
 import type { AnalyticsSectionsData } from '@/domain/analytics/entities/AnalyticsSections'
 
@@ -57,6 +58,7 @@ function isLoading(id: AnalyticsWidgetId): boolean {
       <HeatmapWidget v-else-if="id === 'heatmap' && sections.heatmap" :data="sections.heatmap" />
       <TopCustomersWidget v-else-if="id === 'topCustomers' && sections.topCustomers" :customers="sections.topCustomers" />
       <TiersWidget v-else-if="id === 'tiers' && sections.tiers" :data="sections.tiers" />
+      <RevenueWidget v-else-if="id === 'revenue' && sections.revenue" :data="sections.revenue" />
     </WidgetCard>
   </div>
 </template>
