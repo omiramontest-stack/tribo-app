@@ -5,6 +5,7 @@ import persistenceTypes from '@/infrastructure/persistence/di/types'
 import type { PersistenceRepository } from '@/infrastructure/persistence/repository/PersistenceRepository'
 import type { PassRepository, PassAction, PassWithWalletRaw, CashbackTransaction, PaginationMeta } from '@/domain/pass/repository/PassRepository'
 import type { Pass } from '@/domain/pass/entities/Pass'
+import type { PassDownloadLink, PassDownloadLinkStatus } from '@/domain/pass/entities/PassDownloadLink'
 import type { StampsData, PointsData, MembershipData, CashbackData } from '@/domain/pass/entities/PassData'
 
 @injectable()
@@ -86,5 +87,13 @@ export class PassStorageRepository implements PassRepository {
 
   async unarchive(_token: string): Promise<Pass> {
     throw new Error('unarchive not supported in storage repository')
+  }
+
+  async createDownloadLink(_token: string): Promise<PassDownloadLink> {
+    throw new Error('download links not supported in storage repository')
+  }
+
+  async getDownloadLinkStatus(_token: string, _linkToken: string): Promise<{ status: PassDownloadLinkStatus; expiresAt: string }> {
+    throw new Error('download links not supported in storage repository')
   }
 }

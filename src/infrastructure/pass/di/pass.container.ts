@@ -15,6 +15,10 @@ import GetPassesByWalletUseCase from '@/application/pass/useCase/GetPassesByWall
 import UpdatePassDataUseCase from '@/application/pass/useCase/UpdatePassDataUseCase'
 import DeletePassUseCase from '@/application/pass/useCase/DeletePassUseCase'
 import type { UpdatePassDataDto } from '@/application/pass/dto/UpdatePassDataDto'
+import type { PassDownloadLink, PassDownloadLinkStatus } from '@/domain/pass/entities/PassDownloadLink'
+import CreatePassDownloadLinkUseCase from '@/application/pass/useCase/CreatePassDownloadLinkUseCase'
+import GetPassDownloadLinkStatusUseCase from '@/application/pass/useCase/GetPassDownloadLinkStatusUseCase'
+import type { GetPassDownloadLinkStatusDto } from '@/application/pass/useCase/GetPassDownloadLinkStatusUseCase'
 
 export default new ContainerModule((bind: interfaces.Bind) => {
   bind<PassRepository>(passTypes.passRepository).to(PassHttpRepository)
@@ -23,4 +27,6 @@ export default new ContainerModule((bind: interfaces.Bind) => {
   bind<UseCase<string, Pass[]>>(passTypes.getPassesByWalletUseCase).to(GetPassesByWalletUseCase)
   bind<UseCase<UpdatePassDataDto, PassWithWallet>>(passTypes.updatePassDataUseCase).to(UpdatePassDataUseCase)
   bind<UseCase<string, void>>(passTypes.deletePassUseCase).to(DeletePassUseCase)
+  bind<UseCase<string, PassDownloadLink>>(passTypes.createPassDownloadLinkUseCase).to(CreatePassDownloadLinkUseCase)
+  bind<UseCase<GetPassDownloadLinkStatusDto, PassDownloadLinkStatus>>(passTypes.getPassDownloadLinkStatusUseCase).to(GetPassDownloadLinkStatusUseCase)
 })

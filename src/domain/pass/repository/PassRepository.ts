@@ -1,5 +1,6 @@
 import type { Pass, PassStatus } from '@/domain/pass/entities/Pass'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
+import type { PassDownloadLink, PassDownloadLinkStatus } from '@/domain/pass/entities/PassDownloadLink'
 
 export type PassAction = 'add_stamp' | 'add_points' | 'renew_membership' | 'add_cashback' | 'subtract_cashback' | 'use_bundle' | 'add_giftcard' | 'subtract_giftcard' | 'redeem_coupon'
 
@@ -43,6 +44,8 @@ export interface PassRepository {
   delete(token: string): Promise<void>
   renew(token: string): Promise<Pass>
   unarchive(token: string): Promise<Pass>
+  createDownloadLink(token: string): Promise<PassDownloadLink>
+  getDownloadLinkStatus(token: string, linkToken: string): Promise<{ status: PassDownloadLinkStatus; expiresAt: string }>
 }
 
 export type { PassStatus }

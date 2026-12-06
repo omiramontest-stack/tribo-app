@@ -5,4 +5,6 @@ export default {
   getPassesByWalletUseCase: Symbol('GetPassesByWalletUseCase'),
   updatePassDataUseCase: Symbol('UpdatePassDataUseCase'),
   deletePassUseCase: Symbol('DeletePassUseCase'),
+  createPassDownloadLinkUseCase: Symbol('CreatePassDownloadLinkUseCase'),
+  getPassDownloadLinkStatusUseCase: Symbol('GetPassDownloadLinkStatusUseCase'),
 }

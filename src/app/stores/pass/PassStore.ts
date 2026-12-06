@@ -11,6 +11,8 @@ import type { UpdatePassDataDto } from '@/application/pass/dto/UpdatePassDataDto
 import type { PassWithWallet } from '@/application/pass/useCase/GetPassByTokenUseCase'
 import type UseCase from '@/application/common/useCase/UseCase'
 import type { PassRepository, CashbackTransaction, PaginationMeta } from '@/domain/pass/repository/PassRepository'
+import type { PassDownloadLink, PassDownloadLinkStatus } from '@/domain/pass/entities/PassDownloadLink'
+import type { GetPassDownloadLinkStatusDto } from '@/application/pass/useCase/GetPassDownloadLinkStatusUseCase'
 
 export const usePassStore = defineStore('PassStore', () => {
   const orgStore = useOrganizationStore()
@@ -19,6 +21,8 @@ export const usePassStore = defineStore('PassStore', () => {
   const updatePassDataUseCase = container.get<UseCase<UpdatePassDataDto, PassWithWallet>>(passTypes.updatePassDataUseCase)
   const deletePassUseCase = container.get<UseCase<string, void>>(passTypes.deletePassUseCase)
   const passRepository = container.get<PassRepository>(passTypes.passRepository)
+  const createDownloadLinkUseCase = container.get<UseCase<string, PassDownloadLink>>(passTypes.createPassDownloadLinkUseCase)
+  const getDownloadLinkStatusUseCase = container.get<UseCase<GetPassDownloadLinkStatusDto, PassDownloadLinkStatus>>(passTypes.getPassDownloadLinkStatusUseCase)
 
   const defaultMeta: PaginationMeta = { total: 0, page: 1, limit: 20, totalPages: 1 }
 
@@ -101,9 +105,12 @@ export const usePassStore = defineStore('PassStore', () => {
     return data
   }
 
-  async function sendLink(token: string): Promise<void> {
-    const { apiClient } = await import('@/infrastructure/http/ApiClient')
-    await apiClient.post(`/passes/${token}/send-link`)
+  async function createDownloadLink(passToken: string): Promise<PassDownloadLink> {
+    return createDownloadLinkUseCase.run(passToken)
+  }
+
+  async function getDownloadLinkStatus(passToken: string, linkToken: string): Promise<PassDownloadLinkStatus> {
+    return getDownloadLinkStatusUseCase.run({ passToken, linkToken })
   }
 
   async function renewPass(token: string): Promise<Pass> {
@@ -128,7 +135,8 @@ export const usePassStore = defineStore('PassStore', () => {
     deletePass,
     fetchTransactions,
     fetchScannedPasses,
-    sendLink,
+    createDownloadLink,
+    getDownloadLinkStatus,
     renewPass,
     unarchivePass,
   }

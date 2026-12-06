@@ -2,11 +2,12 @@
 import { reactive, ref, computed } from 'vue'
 import { usePassStore } from '@/app/stores/pass/PassStore'
 import { ApiError } from '@/infrastructure/http/ApiClient'
+import type { Pass } from '@/domain/pass/entities/Pass'
 
 const props = defineProps<{ walletId: string; walletType: string; modelValue: boolean }>()
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  generated: []
+  generated: [pass: Pass]
 }>()
 
 const passStore = usePassStore()
@@ -97,7 +98,7 @@ async function handleGenerate() {
     const fullPhone = form.phone.trim()
       ? `${form.dialCode.dial}${form.phone.trim().replace(/^0+/, '')}`
       : ''
-    await passStore.generatePass({
+    const pass = await passStore.generatePass({
       walletId: props.walletId,
       firstName: form.firstName.trim(),
       lastName: form.lastName.trim(),
@@ -105,7 +106,7 @@ async function handleGenerate() {
       phone: fullPhone,
       photoUrl: form.photoUrl || undefined,
     })
-    emit('generated')
+    emit('generated', pass)
     close()
   } catch (err) {
     if (err instanceof ApiError && err.status === 403) { close(); return }
