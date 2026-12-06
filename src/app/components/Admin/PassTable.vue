@@ -11,6 +11,7 @@ import type {
   DaypassData, MembershipData, BundleData, GiftcardData,
 } from '@/domain/pass/entities/PassData'
 import type { StampsRules, PointsRules, CashbackRules, BundleRules } from '@/domain/wallet/entities/WalletRules'
+import { isPassExpired } from '@/domain/pass/passExpiry'
 
 const props = defineProps<{
   passes: Pass[]
@@ -36,8 +37,9 @@ const unarchiving     = ref(false)
 
 const RENEWABLE_WALLET_TYPES = new Set(['stamps', 'points', 'bundle'])
 
-const isCompleted = computed(() => props.activeTab === 'completed')
-const isArchived  = computed(() => props.activeTab === 'archived')
+// Las acciones dependen del estado de cada pase (no de la pestaña): una búsqueda
+// muestra activos, completados y archivados juntos.
+type RowMode = 'active' | 'completed' | 'archived'
 
 function canRenew(pass: Pass): boolean {
   return pass.status === 'completed' && RENEWABLE_WALLET_TYPES.has(props.wallet.type)
@@ -174,9 +176,9 @@ function formatExpiresAt(iso: string | null | undefined): { label: string; ok: b
   if (!iso) return { label: 'Sin vencimiento', ok: true }
   const date = new Date(iso)
   const days = Math.ceil((date.getTime() - Date.now()) / 86_400_000)
-  if (days < 0) return { label: 'Vencido', ok: false }
-  if (days === 0) return { label: 'Vence hoy', ok: false }
   const formatted = date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
+  if (days < 0) return { label: `Caducó el ${formatted}`, ok: false }
+  if (days === 0) return { label: 'Vence hoy', ok: false }
   return { label: `Vence el ${formatted}`, ok: true }
 }
 
@@ -230,9 +232,10 @@ function getExpiryLabel(pass: Pass): string | null {
   if (!expiresAt) return 'Sin vencimiento'
   const date = new Date(expiresAt)
   const days = Math.ceil((date.getTime() - Date.now()) / 86_400_000)
-  if (days < 0) return 'Vencido'
+  const formatted = date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
+  if (days < 0) return `Caducó el ${formatted}`
   if (days === 0) return 'Vence hoy'
-  return `Vence el ${date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}`
+  return `Vence el ${formatted}`
 }
 
 const rows = computed(() => props.passes.map(pass => ({
@@ -245,6 +248,8 @@ const rows = computed(() => props.passes.map(pass => ({
   initials:     getInitials(pass),
   passUrl:      `/w/${pass.token}`,
   showRenew:    canRenew(pass),
+  mode:         (pass.status ?? 'active') as RowMode,
+  expired:      isPassExpired(pass.data),
 })))
 </script>
 
@@ -275,11 +280,18 @@ const rows = computed(() => props.passes.map(pass => ({
             <span class="pc-name">{{ row.pass.firstName }} {{ row.pass.lastName }}</span>
             <span v-if="row.pass.phone" class="pc-phone">{{ row.pass.phone }}</span>
             <!-- Status badge (completed / archived) -->
-            <span
-              v-if="row.statusBadge"
-              class="pc-status-badge"
-              :class="`pc-status-badge--${row.statusBadge.variant}`"
-            >{{ row.statusBadge.label }}</span>
+            <span v-if="row.statusBadge || row.expired" class="pc-badges">
+              <span
+                v-if="row.statusBadge"
+                class="pc-status-badge"
+                :class="`pc-status-badge--${row.statusBadge.variant}`"
+              >{{ row.statusBadge.label }}</span>
+              <span
+                v-if="row.expired"
+                class="pc-status-badge pc-status-badge--expired"
+                title="Se puede seguir usando; al registrar una visita se renueva su vigencia"
+              >Caducada</span>
+            </span>
           </div>
           <span class="pc-date">{{ row.date }}</span>
         </div>
@@ -302,7 +314,7 @@ const rows = computed(() => props.passes.map(pass => ({
               }"
             />
           </div>
-          <span v-if="row.expiry" class="pc-expiry" :class="{ 'pc-expiry--warn': row.expiry === 'Vencido' || row.expiry === 'Vence hoy' }">
+          <span v-if="row.expiry" class="pc-expiry" :class="{ 'pc-expiry--warn': row.expired || row.expiry === 'Vence hoy' }">
             {{ row.expiry }}
           </span>
         </div>
@@ -318,7 +330,7 @@ const rows = computed(() => props.passes.map(pass => ({
         <div class="pc-actions">
 
           <!-- Activos: QR + view + WA + delete -->
-          <template v-if="!isCompleted && !isArchived">
+          <template v-if="row.mode === 'active'">
             <button
               class="pc-action-btn pc-action-btn--qr"
               aria-haspopup="dialog"
@@ -363,7 +375,7 @@ const rows = computed(() => props.passes.map(pass => ({
           </template>
 
           <!-- Completados: renew + delete -->
-          <template v-else-if="isCompleted">
+          <template v-else-if="row.mode === 'completed'">
             <button
               v-if="row.showRenew"
               class="pc-action-btn pc-action-btn--renew"
@@ -386,7 +398,7 @@ const rows = computed(() => props.passes.map(pass => ({
           </template>
 
           <!-- Archivados: solo desarchivar -->
-          <template v-else-if="isArchived">
+          <template v-else-if="row.mode === 'archived'">
             <button
               class="pc-action-btn pc-action-btn--unarchive"
               v-write @click="passToUnarchive = row.pass"
@@ -430,6 +442,11 @@ const rows = computed(() => props.passes.map(pass => ({
                   class="tbl-status-badge"
                   :class="`tbl-status-badge--${row.statusBadge.variant}`"
                 >{{ row.statusBadge.label }}</span>
+                <span
+                  v-if="row.expired"
+                  class="tbl-status-badge tbl-status-badge--expired"
+                  title="Se puede seguir usando; al registrar una visita se renueva su vigencia"
+                >Caducada</span>
               </div>
             </td>
 
@@ -447,7 +464,7 @@ const rows = computed(() => props.passes.map(pass => ({
                   />
                 </div>
                 <p v-if="row.progress.value >= row.progress.max && wallet.type !== 'bundle'" class="tbl-reward">🎉 Recompensa lista</p>
-                <p v-else-if="row.expiry" class="tbl-expiry" :class="{ 'tbl-expiry--warn': row.expiry === 'Vencido' || row.expiry === 'Vence hoy' }">
+                <p v-else-if="row.expiry" class="tbl-expiry" :class="{ 'tbl-expiry--warn': row.expired || row.expiry === 'Vence hoy' }">
                   {{ row.expiry }}
                 </p>
               </template>
@@ -462,7 +479,7 @@ const rows = computed(() => props.passes.map(pass => ({
             <td class="td-date">{{ row.date }}</td>
 
             <!-- Acciones: Archivados -->
-            <td v-if="isArchived" class="td-actions">
+            <td v-if="row.mode === 'archived'" class="td-actions">
               <button
                 class="tbl-icon-btn tbl-icon-btn--unarchive"
                 title="Desarchivar pase"
@@ -476,7 +493,7 @@ const rows = computed(() => props.passes.map(pass => ({
 
             <!-- Acciones: Activos / Completados -->
             <td v-else class="td-actions">
-              <template v-if="!isCompleted">
+              <template v-if="row.mode === 'active'">
                 <button
                   class="tbl-icon-btn tbl-icon-btn--qr"
                   title="Mostrar QR de descarga"
@@ -513,7 +530,7 @@ const rows = computed(() => props.passes.map(pass => ({
 
               <!-- Completados: renew -->
               <button
-                v-if="isCompleted && row.showRenew"
+                v-if="row.mode === 'completed' && row.showRenew"
                 class="tbl-icon-btn tbl-icon-btn--renew"
                 title="Renovar pase"
                 v-write @click="passToRenew = row.pass"
@@ -718,6 +735,8 @@ const rows = computed(() => props.passes.map(pass => ({
 }
 .pc-status-badge--completed { background: var(--primary-light); color: var(--success); }
 .pc-status-badge--archived  { background: var(--bg-subtle); color: var(--text-muted); }
+.pc-status-badge--expired   { background: var(--danger-bg); color: var(--danger); }
+.pc-badges { display: flex; flex-wrap: wrap; gap: 4px; }
 
 /* Progress */
 .pc-progress { display: flex; flex-direction: column; gap: 5px; }
@@ -848,6 +867,8 @@ const rows = computed(() => props.passes.map(pass => ({
 }
 .tbl-status-badge--completed { background: var(--primary-light); color: var(--success); }
 .tbl-status-badge--archived  { background: var(--bg-subtle); color: var(--text-muted); }
+.tbl-status-badge--expired   { background: var(--danger-bg); color: var(--danger); }
+.tbl-status-badge + .tbl-status-badge { margin-left: 4px; }
 
 .td-progress { padding: 12px 16px; min-width: 160px; }
 

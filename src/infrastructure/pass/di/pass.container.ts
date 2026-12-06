@@ -13,6 +13,7 @@ import GeneratePassUseCase from '@/application/pass/useCase/GeneratePassUseCase'
 import GetPassByTokenUseCase from '@/application/pass/useCase/GetPassByTokenUseCase'
 import GetPassesByWalletUseCase from '@/application/pass/useCase/GetPassesByWalletUseCase'
 import UpdatePassDataUseCase from '@/application/pass/useCase/UpdatePassDataUseCase'
+import type { UpdatePassDataResult } from '@/application/pass/useCase/UpdatePassDataUseCase'
 import DeletePassUseCase from '@/application/pass/useCase/DeletePassUseCase'
 import type { UpdatePassDataDto } from '@/application/pass/dto/UpdatePassDataDto'
 import type { PassDownloadLink, PassDownloadLinkStatus } from '@/domain/pass/entities/PassDownloadLink'
@@ -25,7 +26,7 @@ export default new ContainerModule((bind: interfaces.Bind) => {
   bind<UseCase<GeneratePassDto, Pass>>(passTypes.generatePassUseCase).to(GeneratePassUseCase)
   bind<UseCase<string, PassWithWallet>>(passTypes.getPassByTokenUseCase).to(GetPassByTokenUseCase)
   bind<UseCase<string, Pass[]>>(passTypes.getPassesByWalletUseCase).to(GetPassesByWalletUseCase)
-  bind<UseCase<UpdatePassDataDto, PassWithWallet>>(passTypes.updatePassDataUseCase).to(UpdatePassDataUseCase)
+  bind<UseCase<UpdatePassDataDto, UpdatePassDataResult>>(passTypes.updatePassDataUseCase).to(UpdatePassDataUseCase)
   bind<UseCase<string, void>>(passTypes.deletePassUseCase).to(DeletePassUseCase)
   bind<UseCase<string, PassDownloadLink>>(passTypes.createPassDownloadLinkUseCase).to(CreatePassDownloadLinkUseCase)
   bind<UseCase<GetPassDownloadLinkStatusDto, PassDownloadLinkStatus>>(passTypes.getPassDownloadLinkStatusUseCase).to(GetPassDownloadLinkStatusUseCase)

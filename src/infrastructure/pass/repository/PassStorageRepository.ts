@@ -3,7 +3,7 @@ import { inject, injectable } from 'inversify'
 
 import persistenceTypes from '@/infrastructure/persistence/di/types'
 import type { PersistenceRepository } from '@/infrastructure/persistence/repository/PersistenceRepository'
-import type { PassRepository, PassAction, PassWithWalletRaw, CashbackTransaction, PaginationMeta } from '@/domain/pass/repository/PassRepository'
+import type { PassRepository, PassAction, PassWithWalletRaw, CashbackTransaction, PaginationMeta, ApplyActionResult } from '@/domain/pass/repository/PassRepository'
 import type { Pass } from '@/domain/pass/entities/Pass'
 import type { PassDownloadLink, PassDownloadLinkStatus } from '@/domain/pass/entities/PassDownloadLink'
 import type { StampsData, PointsData, MembershipData, CashbackData } from '@/domain/pass/entities/PassData'
@@ -47,7 +47,7 @@ export class PassStorageRepository implements PassRepository {
     return pass
   }
 
-  async applyAction(token: string, action: PassAction, options?: { amount?: number; purchaseAmount?: number; cashbackPercent?: number; description?: string }): Promise<Pass> {
+  async applyAction(token: string, action: PassAction, options?: { amount?: number; purchaseAmount?: number; cashbackPercent?: number; description?: string }): Promise<ApplyActionResult> {
     const passes = this._storage.getItem<Pass[]>(this.STORAGE_KEY, [])
     const pass = passes.find((p) => p.token === token)
     if (!pass) throw new Error('Pass not found')
@@ -69,7 +69,7 @@ export class PassStorageRepository implements PassRepository {
     }
 
     this._storage.setItem(this.STORAGE_KEY, passes)
-    return pass
+    return { pass, expiryExtended: null }
   }
 
   async getTransactions(_token: string): Promise<CashbackTransaction[]> {
