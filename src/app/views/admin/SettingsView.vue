@@ -8,6 +8,7 @@ import { useWhatsAppStore } from '@/app/stores/whatsapp/WhatsAppStore'
 import { useToast } from '@/app/composables/useToast'
 import WhatsAppQR from '@/app/components/Admin/WhatsAppQR.vue'
 import SupportAccessPanel from '@/app/components/Admin/SupportAccessPanel.vue'
+import ImageUploadField from '@/app/components/Shared/ImageUploadField.vue'
 import type { MemberRole } from '@/domain/organization/entities/OrganizationMember'
 
 const router        = useRouter()
@@ -33,14 +34,16 @@ const currentRole      = computed<MemberRole>(() => currentMember.value?.role ??
 const isOwnerOrAdmin   = computed(() => currentRole.value === 'owner' || currentRole.value === 'admin')
 const isOwner          = computed(() => currentRole.value === 'owner')
 
-const tabs = computed(() => [
+// Tabs fijos: no dependen del rol (que se conoce hasta cargar los miembros).
+// Los permisos se aplican dentro de cada pestaña; la API es la que valida.
+const tabs: { id: Tab; label: string }[] = [
   { id: 'account'      as Tab, label: 'Cuenta' },
-  ...(isOwnerOrAdmin.value ? [{ id: 'organization' as Tab, label: 'Organización' }] : []),
+  { id: 'organization' as Tab, label: 'Organización' },
   { id: 'members'      as Tab, label: 'Miembros' },
   { id: 'whatsapp'     as Tab, label: 'WhatsApp' },
   { id: 'support'      as Tab, label: 'Soporte Tribo' },
   { id: 'billing'      as Tab, label: 'Facturación' },
-])
+]
 
 const tabIconPaths: Record<string, string> = {
   account:      '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>',
@@ -205,6 +208,8 @@ async function handleChangePassword() {
 const orgForm    = ref({ name: '', industry: '', country: '', phone: '', logoUrl: '' })
 const orgLoading = ref(false)
 const orgError   = ref('')
+/** Solo owner/admin editan; mientras no se conoce el rol el formulario queda bloqueado. */
+const canEditOrg = computed(() => membersLoaded.value && isOwnerOrAdmin.value)
 
 watch(activeOrg, (org) => {
   if (org) orgForm.value = {
@@ -214,6 +219,7 @@ watch(activeOrg, (org) => {
 }, { immediate: true })
 
 async function handleSaveOrg() {
+  if (!canEditOrg.value) return
   orgError.value = ''
   if (!orgForm.value.name.trim()) { orgError.value = 'El nombre de la organización es requerido'; return }
   orgLoading.value = true
@@ -235,6 +241,7 @@ async function handleSaveOrg() {
 
 // ── MIEMBROS ──────────────────────────────────────────────────────────────────
 const membersLoading  = ref(false)
+const membersLoaded   = ref(false)
 const inviteEmail     = ref('')
 const inviteRole      = ref<'admin' | 'staff'>('staff')
 const inviteLoading   = ref(false)
@@ -323,12 +330,20 @@ function canRemoveMember(memberId: string, memberRole: MemberRole): boolean {
   return false
 }
 
-watch([activeTab, activeOrgId], async ([tab, orgId]) => {
-  if (tab !== 'members' || !orgId) return
+// Los miembros (y con ellos el rol del usuario) se cargan al entrar a Ajustes y al
+// cambiar de organización — no al abrir la pestaña — para que permisos y pestañas
+// no cambien según la pestaña visitada.
+watch(activeOrgId, async (orgId) => {
+  if (!orgId) return
   membersLoading.value = true
+  membersLoaded.value  = false
   orgStore.clearMembers()
-  try { await orgStore.fetchMembers(orgId) }
-  finally { membersLoading.value = false }
+  try {
+    await orgStore.fetchMembers(orgId)
+    membersLoaded.value = true
+  } finally {
+    membersLoading.value = false
+  }
 }, { immediate: true })
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -521,30 +536,28 @@ function getInitials(email = ''): string {
           <div class="field-group">
             <div class="field">
               <label class="field__label">Nombre <span style="color:var(--danger);">*</span></label>
-              <input v-model="orgForm.name" type="text" placeholder="Mi empresa" class="field__input" />
+              <input v-model="orgForm.name" :disabled="!canEditOrg" type="text" placeholder="Mi empresa" class="field__input" />
             </div>
             <div class="field-row">
               <div class="field">
                 <label class="field__label">Industria</label>
-                <input v-model="orgForm.industry" type="text" placeholder="Retail, F&amp;B, etc." class="field__input" />
+                <input v-model="orgForm.industry" :disabled="!canEditOrg" type="text" placeholder="Retail, F&amp;B, etc." class="field__input" />
               </div>
               <div class="field">
                 <label class="field__label">País</label>
-                <input v-model="orgForm.country" type="text" placeholder="México" class="field__input" />
+                <input v-model="orgForm.country" :disabled="!canEditOrg" type="text" placeholder="México" class="field__input" />
               </div>
             </div>
-            <div class="field-row">
-              <div class="field">
-                <label class="field__label">Teléfono</label>
-                <input v-model="orgForm.phone" type="tel" placeholder="+52 55 1234 5678" class="field__input" />
-              </div>
-              <div class="field">
-                <label class="field__label">Logo URL</label>
-                <input v-model="orgForm.logoUrl" type="url" placeholder="https://tu-logo.png" class="field__input" />
-              </div>
+            <div class="field">
+              <label class="field__label">Teléfono</label>
+              <input v-model="orgForm.phone" :disabled="!canEditOrg" type="tel" placeholder="+52 55 1234 5678" class="field__input" />
             </div>
+            <ImageUploadField v-model="orgForm.logoUrl" label="Logo" :disabled="!canEditOrg" />
             <p v-if="orgError" class="field__error">{{ orgError }}</p>
-            <div>
+            <p v-if="membersLoaded && !isOwnerOrAdmin" class="field__hint">
+              Solo el propietario o un admin puede editar los datos de la organización.
+            </p>
+            <div v-if="canEditOrg">
               <button class="btn-primary" :disabled="orgLoading" v-write @click="handleSaveOrg">
                 {{ orgLoading ? 'Guardando…' : 'Guardar cambios' }}
               </button>
@@ -1108,6 +1121,11 @@ function getInitials(email = ''): string {
 .field__input:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(27,67,50,0.08);
+}
+.field__input:disabled {
+  background: var(--bg-field);
+  color: var(--text-muted);
+  cursor: not-allowed;
 }
 .field__error  { font-size: 12px; color: var(--danger); margin: 0; }
 .field__select { cursor: pointer; }
