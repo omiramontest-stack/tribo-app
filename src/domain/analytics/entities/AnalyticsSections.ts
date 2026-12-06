@@ -1,5 +1,5 @@
 /** Secciones opcionales de la analítica (espejo de la API). */
-export const ANALYTICS_SECTION_IDS = ['comparison', 'opportunities', 'funnel', 'heatmap', 'topCustomers', 'tiers'] as const
+export const ANALYTICS_SECTION_IDS = ['comparison', 'opportunities', 'funnel', 'heatmap', 'topCustomers', 'tiers', 'revenue'] as const
 export type AnalyticsSectionId = typeof ANALYTICS_SECTION_IDS[number]
 
 export type ChartGranularity = 'hour' | 'day' | 'week'
@@ -62,6 +62,39 @@ export interface TiersSection {
   upgradesInPeriod: number
 }
 
+export interface RevenueTotals {
+  recordedSales: number
+  recordedVisits: number
+  averageTicket: number | null
+  giftcardsSold: number
+  giftcardsUsed: number
+  cashbackGiven: number
+  cashbackRedeemed: number
+  estimatedSales: number | null
+  unrecordedVisits: number
+  rewards: number
+  rewardsCost: number | null
+  totalRevenue: number
+  programCost: number
+  roiPercent: number | null
+}
+
+export interface WalletRevenue extends RevenueTotals {
+  walletId: string
+  walletName: string
+  currency: string
+  hasEstimate: boolean
+}
+
+export interface RevenueSection {
+  currency: string
+  mixedCurrencies: boolean
+  current: RevenueTotals
+  previous: RevenueTotals
+  byWallet: WalletRevenue[]
+  setup: { totalWallets: number; walletsWithEstimate: number; walletsWithRewardCost: number; walletsAskingAmount: number }
+}
+
 export interface AnalyticsSectionsData {
   comparison?: ComparisonSection
   opportunities?: OpportunitiesSection
@@ -69,6 +102,7 @@ export interface AnalyticsSectionsData {
   heatmap?: HeatmapSection
   topCustomers?: TopCustomer[]
   tiers?: TiersSection | null
+  revenue?: RevenueSection
 }
 
 /** Tablero del miembro: secciones agregadas (en orden) y comparación con el periodo anterior. */

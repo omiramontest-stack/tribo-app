@@ -311,6 +311,7 @@ onMounted(load)
       :error="dashboard.error.value"
       @remove="dashboard.removeWidget"
       @retry="dashboard.reload"
+      @reorder="dashboard.reorderWidget"
     />
 
     <AnalyticsCustomizePanel
