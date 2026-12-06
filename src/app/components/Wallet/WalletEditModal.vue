@@ -6,7 +6,7 @@ import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 import { parseApiError } from '@/app/composables/useApiError'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
 import ThemeEditor from '@/app/components/Wallet/ThemeEditor.vue'
-import { sanitizeWalletTheme, toEditableWalletDesign } from '@/application/wallet/utils/walletDesign'
+import { buildWalletDesignUpdate, toEditableWalletDesign } from '@/application/wallet/utils/walletDesign'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
 import type { WalletRules } from '@/domain/wallet/entities/WalletRules'
 import type { WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
@@ -64,8 +64,8 @@ interface EditForm {
 }
 
 /**
- * Carga la wallet en el modelo de diseño simplificado. Un logo/color de override
- * antiguo pasa a los campos de Branding, así el logo que se edita es el que se ve.
+ * Carga lo que el cliente ve hoy (incluido un logo/color de override antiguo) y una
+ * copia íntegra del theme. Al guardar solo se reemplaza lo que el usuario cambió.
  */
 function buildForm(w: Wallet): EditForm {
   const design = toEditableWalletDesign(w)
@@ -117,17 +117,17 @@ async function save() {
   apiSuccess.value = false
 
   try {
+    // Conserva todo lo que el usuario no tocó (overrides y opciones avanzadas incluidas).
+    const design = buildWalletDesignUpdate(props.wallet, form)
     const updated = await walletStore.updateWallet(props.wallet.id, {
       businessName:  form.businessName.trim(),
-      logoUrl:       form.logoUrl.trim() || null,
-      primaryColor:  form.primaryColor,
-      accentColor:   form.accentColor,
+      logoUrl:       design.logoUrl,
+      primaryColor:  design.primaryColor,
+      accentColor:   design.accentColor,
       description:   form.description.trim(),
       businessRules: form.businessRules.trim() || null,
       rules:         form.rules,
-      // Siempre se envía el theme limpio: borra overrides antiguos (logo, colores,
-      // tipografía, degradado) que impedían ver los cambios de Branding.
-      theme:         sanitizeWalletTheme(form.theme),
+      theme:         design.theme,
     })
     apiSuccess.value = true
     emit('updated', updated)

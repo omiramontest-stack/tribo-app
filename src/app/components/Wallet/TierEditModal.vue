@@ -4,7 +4,7 @@ import { useTierStore } from '@/app/stores/tier/TierStore'
 import { parseApiError } from '@/app/composables/useApiError'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
 import ThemeEditor from '@/app/components/Wallet/ThemeEditor.vue'
-import { sanitizeTierTheme } from '@/application/wallet/utils/walletDesign'
+import { buildTierConfig, toEditableTierTheme } from '@/application/wallet/utils/walletDesign'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
 import type { WalletTier } from '@/domain/wallet/entities/WalletTier'
 import type { WalletRules } from '@/domain/wallet/entities/WalletRules'
@@ -41,7 +41,7 @@ function buildForm(): TierForm {
       name:      props.tier.name,
       threshold: props.tier.unlockRule.threshold,
       rules:     JSON.parse(JSON.stringify(props.tier.rules)) as WalletRules,
-      theme:     sanitizeTierTheme(props.tier.config) ?? {},
+      theme:     toEditableTierTheme(props.tier.config),
     }
   }
   return {
@@ -98,8 +98,9 @@ async function save() {
   saving.value     = true
   apiError.value   = ''
   apiSuccess.value = false
-  // Solo Fondo/Acento; `null` = el nivel hereda el diseño de la wallet (y limpia overrides antiguos).
-  const config = sanitizeTierTheme(form.theme)
+  // Config íntegro del nivel (logo, franja, etc. se conservan); la UI solo cambia Fondo/Acento.
+  // `null` solo si quedó vacío = el nivel hereda el diseño de la wallet.
+  const config = buildTierConfig(form.theme)
   try {
     let saved: WalletTier
     if (props.tier) {

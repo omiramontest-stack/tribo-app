@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
 import { resolveTheme } from '@/application/wallet/utils/themeResolver'
+import { advancedDesignFeatures, withoutAdvancedDesign } from '@/application/wallet/utils/walletDesign'
 
 interface WalletBase {
   primaryColor: string
@@ -57,7 +58,15 @@ function clearColor(key: EditableColor) {
 }
 
 function setAltText(value: string) {
-  theme.value = { ...theme.value, barcode: { format: 'qr', altText: value || null } }
+  // Conserva el formato existente (wallets antiguas pueden no ser QR).
+  theme.value = { ...theme.value, barcode: { ...theme.value.barcode, altText: value || null } }
+}
+
+// ── Opciones avanzadas heredadas: se conservan; quitarlas es decisión del usuario ──
+const advancedFeatures = computed(() => advancedDesignFeatures(theme.value))
+
+function useSimpleDesign() {
+  theme.value = withoutAdvancedDesign(theme.value)
 }
 
 type BackField = 'website' | 'phone' | 'address' | 'instagram'
@@ -95,6 +104,15 @@ function setBack(key: BackField, value: string) {
       </div>
     </div>
     <p class="te-preview-note">Vista previa en tiempo real · La tarjeta real varia por dispositivo</p>
+  </div>
+
+  <!-- ── Opciones avanzadas heredadas (se conservan) ───────────────────────── -->
+  <div v-if="advancedFeatures.length" class="te-legacy" role="note">
+    <p class="te-legacy-text">
+      {{ mode === 'tier' ? 'Este nivel' : 'Esta wallet' }} tiene opciones de diseño avanzadas
+      ({{ advancedFeatures.join(', ') }}). Se conservan tal cual al guardar.
+    </p>
+    <button type="button" class="te-legacy-btn" @click="useSimpleDesign">Usar diseño simple</button>
   </div>
 
   <!-- ── Colores (solo niveles: la wallet los edita en Branding) ─────────────── -->
@@ -197,6 +215,32 @@ function setBack(key: BackField, value: string) {
 </template>
 
 <style scoped>
+/* ── Aviso de opciones avanzadas heredadas ───────────────────────────────── */
+.te-legacy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--info-bg);
+  color: var(--info);
+}
+.te-legacy-text { flex: 1; min-width: 200px; margin: 0; font-size: 12.5px; line-height: 1.5; }
+.te-legacy-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 /* ── Preview ─────────────────────────────────────────────────────────────── */
 .te-preview-wrap {
   display: flex;

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { useWalletStore } from '@/app/stores/wallet/WalletStore'
 import { useToast } from '@/app/composables/useToast'
 import { parseApiError } from '@/app/composables/useApiError'
-import { sanitizeWalletTheme } from '@/application/wallet/utils/walletDesign'
+import { buildNewWalletTheme } from '@/application/wallet/utils/walletDesign'
 import { walletTypeConfig, findWalletTypeConfig } from '@/app/config/walletTypeConfig'
 import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
@@ -48,7 +48,7 @@ function freshForm(): CreateWalletForm {
     accentColor:   '#F5A623',
     description:   '',
     businessRules: '',
-    theme:         sanitizeWalletTheme(null),
+    theme:         buildNewWalletTheme(null),
     rules:         findWalletTypeConfig('stamps').defaultRules(),
   }
 }
@@ -159,7 +159,7 @@ async function handleSubmit() {
     const wallet = await walletStore.createWallet({
       ...form,
       businessRules: form.businessRules?.trim() || null,
-      theme: sanitizeWalletTheme(form.theme),
+      theme: buildNewWalletTheme(form.theme),
     })
     walletId = wallet.id
   } catch (e) {
