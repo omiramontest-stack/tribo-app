@@ -37,7 +37,7 @@ const previewStyle = computed(() => ({
 }))
 
 // ── Section collapse state ─────────────────────────────────────────────────
-const openSections = ref<Set<string>>(new Set(props.mode === 'tier' ? ['colors'] : ['back']))
+const openSections = ref<Set<string>>(new Set(['colors']))
 function toggleSection(key: string) {
   const s = openSections.value
   if (s.has(key)) s.delete(key)
@@ -70,6 +70,21 @@ function useSimpleDesign() {
 }
 
 type BackField = 'website' | 'phone' | 'address' | 'instagram'
+
+const CONTACT_FIELDS: { key: BackField; label: string; type: string; placeholder: string; emptyText: string; icon: string }[] = [
+  { key: 'website',   label: 'Sitio web',  type: 'url',  placeholder: 'https://tunegocio.com',     emptyText: 'Agrega tu sitio web',  icon: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/>' },
+  { key: 'phone',     label: 'Teléfono',   type: 'tel',  placeholder: '+52 81 1234 5678',          emptyText: 'Agrega tu teléfono',   icon: '<path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.4 1.8.7 2.7a2 2 0 01-.5 2.1L8 9.8a16 16 0 006 6l1.3-1.3a2 2 0 012.1-.4c.9.3 1.8.6 2.7.7a2 2 0 011.7 2z"/>' },
+  { key: 'address',   label: 'Dirección',  type: 'text', placeholder: 'Av. Principal 123, Ciudad', emptyText: 'Agrega tu dirección',  icon: '<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>' },
+  { key: 'instagram', label: 'Instagram',  type: 'text', placeholder: '@tunegocio',                emptyText: 'Agrega tu Instagram',  icon: '<rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>' },
+]
+
+const showAdvanced = ref(!!theme.value.barcode?.altText)
+
+function displayBack(key: BackField): string {
+  const value = theme.value.back?.[key]?.trim() ?? ''
+  if (key === 'instagram' && value && !value.startsWith('@') && !value.startsWith('http')) return `@${value}`
+  return value
+}
 
 function setBack(key: BackField, value: string) {
   theme.value = { ...theme.value, back: { ...theme.value.back, [key]: value || null } }
@@ -150,71 +165,148 @@ function setBack(key: BackField, value: string) {
     </Transition>
   </div>
 
-  <template v-if="mode === 'wallet'">
-    <!-- ── Codigo QR ───────────────────────────────────────────────────────── -->
-    <div class="te-section">
-      <button class="te-section-toggle" type="button" @click="toggleSection('barcode')">
-        <div class="te-section-title-row">
-          <span class="te-section-title">Codigo QR</span>
-          <span class="te-badge">Opcional</span>
-        </div>
-        <svg class="te-chevron" :class="{ 'te-chevron--open': openSections.has('barcode') }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-          <path d="M6 9l6 6 6-6"/>
-        </svg>
-      </button>
-      <Transition name="te-collapse">
-        <div v-if="openSections.has('barcode')" class="te-section-body">
-          <div class="field">
-            <label class="field-label">Texto debajo del QR <span class="field-label-hint">(opcional)</span></label>
-            <input type="text" class="field-input" placeholder="Ej. ID del pase" :value="theme.barcode?.altText ?? ''" @input="setAltText(($event.target as HTMLInputElement).value)" />
-            <p class="field-hint">Vacio = valor por defecto.</p>
+  <!-- ── Contacto (wallet): formulario + vista previa del reverso ──────────── -->
+  <div v-if="mode === 'wallet'" class="te-contact">
+    <div class="te-contact-form">
+      <div class="te-contact-fields">
+        <div v-for="f in CONTACT_FIELDS" :key="f.key" class="te-icon-field">
+          <label class="field-label" :for="`te-${f.key}`">{{ f.label }}</label>
+          <div class="te-icon-input">
+            <svg class="te-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" v-html="f.icon" />
+            <input
+              :id="`te-${f.key}`"
+              :type="f.type"
+              class="field-input te-has-icon"
+              :placeholder="f.placeholder"
+              :value="theme.back?.[f.key] ?? ''"
+              @input="setBack(f.key, ($event.target as HTMLInputElement).value)"
+            />
           </div>
         </div>
-      </Transition>
+      </div>
+
+      <button type="button" class="te-advanced-toggle" :aria-expanded="showAdvanced" @click="showAdvanced = !showAdvanced">
+        <svg class="te-chevron" :class="{ 'te-chevron--open': showAdvanced }" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+        Opciones avanzadas
+      </button>
+      <div v-if="showAdvanced" class="field">
+        <label class="field-label" for="te-alt-text">Texto debajo del QR <span class="field-label-hint">(opcional)</span></label>
+        <input id="te-alt-text" type="text" class="field-input" placeholder="Ej. ID del pase" :value="theme.barcode?.altText ?? ''" @input="setAltText(($event.target as HTMLInputElement).value)" />
+        <p class="field-hint">Si lo dejas vacío se usa el valor por defecto.</p>
+      </div>
     </div>
 
-    <!-- ── Datos de contacto (reverso) ─────────────────────────────────────── -->
-    <div class="te-section te-section--last">
-      <button class="te-section-toggle" type="button" @click="toggleSection('back')">
-        <div class="te-section-title-row">
-          <span class="te-section-title">Datos de contacto</span>
-          <span class="te-badge">Opcional</span>
+    <!-- Vista previa del reverso -->
+    <aside class="te-back-preview" aria-label="Vista previa del reverso del pase">
+      <p class="te-back-preview-label">Reverso del pase</p>
+      <div class="te-back-card">
+        <div class="te-back-head" :style="{ background: resolved.background, color: resolved.foreground }">
+          <img v-if="resolved.assets.logoUrl" :src="resolved.assets.logoUrl" alt="" class="te-back-logo" />
+          <span class="te-back-name">{{ base.businessName }}</span>
         </div>
-        <svg class="te-chevron" :class="{ 'te-chevron--open': openSections.has('back') }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-          <path d="M6 9l6 6 6-6"/>
-        </svg>
-      </button>
-      <Transition name="te-collapse">
-        <div v-if="openSections.has('back')" class="te-section-body">
-          <p class="field-hint">Se muestran en el reverso del pase en Apple Wallet y Google Wallet.</p>
-          <div class="te-back-grid">
-            <div class="field">
-              <label class="field-label">Sitio web</label>
-              <input type="url" class="field-input" placeholder="https://tunegocio.com" :value="theme.back?.website ?? ''" @input="setBack('website', ($event.target as HTMLInputElement).value)" />
-            </div>
-            <div class="field">
-              <label class="field-label">Telefono</label>
-              <input type="tel" class="field-input" placeholder="+52 81 1234 5678" :value="theme.back?.phone ?? ''" @input="setBack('phone', ($event.target as HTMLInputElement).value)" />
-            </div>
-            <div class="field">
-              <label class="field-label">Direccion</label>
-              <input type="text" class="field-input" placeholder="Av. Principal 123, Ciudad" :value="theme.back?.address ?? ''" @input="setBack('address', ($event.target as HTMLInputElement).value)" />
-            </div>
-            <div class="field">
-              <label class="field-label">Instagram</label>
-              <div class="input-prefix-wrap">
-                <span class="input-prefix">@</span>
-                <input type="text" class="field-input has-prefix" placeholder="tunegocio" :value="theme.back?.instagram ?? ''" @input="setBack('instagram', ($event.target as HTMLInputElement).value)" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </div>
-  </template>
+        <ul class="te-back-rows">
+          <li v-for="f in CONTACT_FIELDS" :key="f.key" class="te-back-row" :class="{ 'te-back-row--empty': !theme.back?.[f.key] }">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" v-html="f.icon" />
+            <span class="te-back-row-text">
+              <span class="te-back-row-label">{{ f.label }}</span>
+              <span class="te-back-row-value">{{ displayBack(f.key) || f.emptyText }}</span>
+            </span>
+          </li>
+        </ul>
+      </div>
+      <p class="te-preview-note">Así se verá en Apple Wallet y Google Wallet.</p>
+    </aside>
+  </div>
 </template>
 
 <style scoped>
+/* ── Contacto (wallet) ───────────────────────────────────────────────────── */
+.te-contact {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+@media (max-width: 760px) { .te-contact { grid-template-columns: 1fr; } }
+
+.te-contact-form { display: flex; flex-direction: column; gap: 16px; }
+.te-contact-fields { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.te-icon-field { display: flex; flex-direction: column; gap: 6px; }
+.te-icon-input { position: relative; }
+.te-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-faint);
+  pointer-events: none;
+}
+.field-input.te-has-icon { padding-left: 34px; }
+.te-icon-input:focus-within .te-icon { color: var(--primary-text); }
+
+.te-advanced-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-family: inherit;
+  cursor: pointer;
+}
+.te-advanced-toggle:hover { color: var(--text-ink); }
+
+.te-back-preview {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.te-back-preview-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.te-back-card {
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 24px var(--shadow-card, rgba(0, 0, 0, 0.08));
+}
+.te-back-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.te-back-logo { width: 28px; height: 28px; border-radius: 6px; object-fit: contain; background: rgba(255, 255, 255, 0.9); }
+.te-back-name { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.te-back-rows { list-style: none; margin: 0; padding: 4px 16px; }
+.te-back-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--primary-text);
+}
+.te-back-row:last-child { border-bottom: none; }
+.te-back-row svg { flex-shrink: 0; margin-top: 2px; }
+.te-back-row-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.te-back-row-label { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.te-back-row-value { font-size: 13px; color: var(--text-ink); overflow-wrap: anywhere; }
+.te-back-row--empty { color: var(--text-faint); }
+.te-back-row--empty .te-back-row-value { color: var(--text-faint); font-style: italic; }
+
 /* ── Aviso de opciones avanzadas heredadas ───────────────────────────────── */
 .te-legacy {
   display: flex;
@@ -351,29 +443,11 @@ function setBack(key: BackField, value: string) {
 }
 .te-section-toggle:hover { opacity: 0.7; }
 
-.te-section-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .te-section-title {
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: var(--text-faint);
-}
-
-.te-badge {
-  font-size: 9.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--bg-page, var(--bg-field));
-  border: 1px solid var(--border);
   color: var(--text-faint);
 }
 
@@ -415,14 +489,6 @@ function setBack(key: BackField, value: string) {
   gap: 12px 20px;
 }
 @media (max-width: 420px) { .te-color-grid { grid-template-columns: 1fr; } }
-
-/* ── 2x2 Back-of-card grid ───────────────────────────────────────────────── */
-.te-back-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px 20px;
-}
-@media (max-width: 420px) { .te-back-grid { grid-template-columns: 1fr; } }
 
 /* ── Fields ──────────────────────────────────────────────────────────────── */
 .field {
@@ -521,20 +587,4 @@ function setBack(key: BackField, value: string) {
   flex-shrink: 0;
   white-space: nowrap;
 }
-
-/* ── Input with prefix ───────────────────────────────────────────────────── */
-.input-prefix-wrap { position: relative; }
-
-.input-prefix {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 13px;
-  color: var(--text-muted);
-  font-weight: 600;
-  pointer-events: none;
-}
-
-.field-input.has-prefix { padding-left: 26px; }
 </style>
