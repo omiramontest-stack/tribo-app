@@ -5,7 +5,8 @@ import { useWalletStore } from '@/app/stores/wallet/WalletStore'
 import { useToast } from '@/app/composables/useToast'
 import { parseApiError } from '@/app/composables/useApiError'
 import { buildNewWalletTheme } from '@/application/wallet/utils/walletDesign'
-import { walletTypeConfig, findWalletTypeConfig } from '@/app/config/walletTypeConfig'
+import { walletTypesForCreation, findWalletTypeConfig } from '@/app/config/walletTypeConfig'
+import { useSupportStore } from '@/app/stores/support/SupportStore'
 import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
 import ThemeEditor from '@/app/components/Wallet/ThemeEditor.vue'
@@ -28,6 +29,14 @@ const emit  = defineEmits<{ 'update:modelValue': [v: boolean] }>()
 const router      = useRouter()
 const walletStore = useWalletStore()
 const toast       = useToast()
+const supportStore = useSupportStore()
+
+/** Day Pass y Cupón: "Próximamente" para clientes; superadmins de Tribo pueden crearlos. */
+const creationTypes = computed(() => walletTypesForCreation(supportStore.isSuperadmin))
+
+function selectType(type: (typeof creationTypes.value)[number]) {
+  if (!type.locked) form.type = type.value
+}
 
 const step               = ref(1)
 const loading            = ref(false)
@@ -101,7 +110,10 @@ const STEPS = [
   { n: 5, label: 'Vista previa', optional: false },
 ]
 
+const selectedTypeLocked = computed(() => creationTypes.value.find(t => t.value === form.type)?.locked ?? false)
+
 const canGoNext = computed(() => {
+  if (selectedTypeLocked.value) return false
   if (step.value === 2) return form.businessName.trim().length > 0
   return true
 })
@@ -150,7 +162,7 @@ function onDrop(e: DragEvent) {
  * el modal no se cerraba y un segundo clic creaba una wallet duplicada.
  */
 async function handleSubmit() {
-  if (loading.value) return
+  if (loading.value || selectedTypeLocked.value) return
   loading.value     = true
   submitError.value = ''
 
@@ -272,11 +284,14 @@ async function handleSubmit() {
                   </div>
                   <div class="type-grid">
                     <button
-                      v-for="wt in walletTypeConfig"
+                      v-for="wt in creationTypes"
                       :key="wt.value"
                       class="type-card"
-                      :class="{ 'type-card--selected': form.type === wt.value }"
-                      @click="form.type = wt.value"
+                      :class="{ 'type-card--selected': form.type === wt.value, 'type-card--locked': wt.locked }"
+                      :disabled="wt.locked"
+                      :aria-disabled="wt.locked"
+                      :title="wt.locked ? 'Próximamente' : undefined"
+                      @click="selectType(wt)"
                     >
                       <div class="type-icon" :style="{ background: wt.iconBg }">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7"
@@ -285,6 +300,9 @@ async function handleSubmit() {
                         </svg>
                       </div>
                       <p class="type-name">{{ wt.label }}</p>
+                      <span v-if="wt.comingSoon" class="type-soon" :class="{ 'type-soon--staff': !wt.locked }">
+                        {{ wt.locked ? 'Próximamente' : 'Próximamente · Staff' }}
+                      </span>
                       <p class="type-desc-text">{{ wt.desc }}</p>
                       <span v-if="form.type === wt.value" class="type-check">
                         <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round">
@@ -718,6 +736,24 @@ async function handleSubmit() {
   font-family: inherit;
 }
 .type-card:hover { box-shadow: 0 2px 10px var(--shadow-card); transform: translateY(-1px); }
+.type-card--locked {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.type-card--locked:hover { box-shadow: none; transform: none; }
+.type-soon {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+.type-soon--staff { background: #ede9fe; color: #6d28d9; }
 .type-card--selected {
   border-color: var(--primary-text); border-width: 2px;
   background: var(--primary-light); transform: translateY(-1px);
