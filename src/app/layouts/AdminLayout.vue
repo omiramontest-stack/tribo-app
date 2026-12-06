@@ -337,7 +337,7 @@ const iconPaths: Record<string, string> = {
     <!-- ── Main area ── -->
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
 
-      <SupportModeBanner />
+      <SupportModeBanner v-if="supportStore.isActive" />
 
       <!-- Top bar -->
       <header class="layout-header admin-header flex items-center gap-4 shrink-0">
