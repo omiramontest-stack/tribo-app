@@ -6,6 +6,9 @@ import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 import { parseApiError } from '@/app/composables/useApiError'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
 import ThemeEditor from '@/app/components/Wallet/ThemeEditor.vue'
+import WalletPassPreview from '@/app/components/Wallet/WalletPassPreview.vue'
+import TextColorField from '@/app/components/Wallet/TextColorField.vue'
+import { readTextColors, textContrastIssues } from '@/application/wallet/utils/walletTextColor'
 import { buildWalletDesignUpdate, toEditableWalletDesign } from '@/application/wallet/utils/walletDesign'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
 import type { WalletRules } from '@/domain/wallet/entities/WalletRules'
@@ -83,6 +86,11 @@ function buildForm(w: Wallet): EditForm {
 
 const form = reactive<EditForm>(buildForm(props.wallet))
 
+// Color del texto (null = automático) para la vista previa y para bloquear un guardado ilegible.
+const textColors = computed(() => readTextColors(form.theme))
+const previewText = computed(() => (textColors.value.mode === 'custom' ? textColors.value : null))
+const hasTextContrastIssue = computed(() => textContrastIssues(textColors.value, form.primaryColor).length > 0)
+
 // Base computed for ThemeEditor preview (derived from the current primary/accent being edited)
 const themeBase = computed(() => ({
   primaryColor: form.primaryColor,
@@ -110,7 +118,7 @@ const apiError   = ref('')
 const apiSuccess = ref(false)
 
 async function save() {
-  if (!form.businessName.trim()) return
+  if (!form.businessName.trim() || hasTextContrastIssue.value) return
 
   saving.value     = true
   apiError.value   = ''
@@ -312,14 +320,22 @@ function close() {
                 </div>
               </div>
 
-              <!-- Color preview strip -->
-              <div class="color-preview-strip">
-                <div class="strip-fill" :style="{ background: form.primaryColor }" />
-                <div class="strip-info">
-                  <div class="strip-dot" :style="{ background: form.primaryColor }" />
-                  <span class="strip-label">Vista previa de colores</span>
-                  <div class="strip-dot accent" :style="{ background: form.accentColor }" />
-                </div>
+              <TextColorField v-model:theme="form.theme" :background="form.primaryColor" />
+
+              <!-- Vista previa fiel al pase de Apple Wallet -->
+              <div class="pass-preview-box">
+                <p class="pass-preview-label">Así se verá en Apple Wallet</p>
+                <WalletPassPreview
+                  compact
+                  :rules="form.rules"
+                  :business-name="form.businessName"
+                  :logo-url="form.logoUrl || null"
+                  :background="form.primaryColor"
+                  :accent="form.accentColor"
+                  :text-color="previewText?.text ?? null"
+                  :label-color="previewText?.label ?? null"
+                  :alt-text="form.theme.barcode?.altText ?? null"
+                />
               </div>
 
               <!-- Description -->
@@ -381,7 +397,7 @@ function close() {
           <button class="btn-cancel" :disabled="saving" @click="close">Cancelar</button>
           <button
             class="btn-save"
-            :disabled="saving || !form.businessName.trim()"
+            :disabled="saving || !form.businessName.trim() || hasTextContrastIssue"
             v-write @click="save"
           >
             <svg v-if="saving" class="spin" width="13" height="13" viewBox="0 0 24 24"
@@ -756,42 +772,23 @@ function close() {
 }
 .color-preview-dot.accent { opacity: 0.75; }
 
-.color-preview-strip {
-  border-radius: 10px;
-  overflow: hidden;
-  height: 36px;
-  position: relative;
-}
-
-.strip-fill {
-  position: absolute;
-  inset: 0;
-}
-
-.strip-info {
-  position: relative;
-  z-index: 1;
-  height: 100%;
+.pass-preview-box {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg-page);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
+  gap: 10px;
 }
-
-.strip-label {
-  font-size: 11px;
+.pass-preview-label {
+  margin: 0;
+  font-size: 10px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.85);
-  letter-spacing: 0.03em;
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
-
-.strip-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  border: 1.5px solid rgba(255,255,255,0.4);
-}
-.strip-dot.accent { opacity: 0.75; }
 
 /* ── Footer ────────────────────────────────────────────────────────────────── */
 .drawer-footer {

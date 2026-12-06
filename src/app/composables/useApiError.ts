@@ -13,8 +13,8 @@ export function parseApiError(e: unknown): string {
     // Wallets con color de texto personalizado (opción avanzada heredada) cuyo nuevo
     // fondo ya no contrasta: la API rechaza el guardado para no generar pases ilegibles.
     if (body?.error === 'LOW_CONTRAST') {
-      return 'El nuevo color de fondo no contrasta con el color de texto personalizado. ' +
-        'En la pestaña Diseño usa "Usar diseño simple" para que el texto se ajuste solo, o elige otro fondo.'
+      return 'El color del texto no contrasta con el fondo. ' +
+        'En Branding cambia "Color del texto" a Automático, elige otro color de texto o un fondo distinto.'
     }
 
     switch (e.status) {

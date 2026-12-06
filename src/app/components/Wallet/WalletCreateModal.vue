@@ -10,18 +10,12 @@ import { useSupportStore } from '@/app/stores/support/SupportStore'
 import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
 import ThemeEditor from '@/app/components/Wallet/ThemeEditor.vue'
-import StampsCard from '@/app/components/Wallet/StampsCard.vue'
-import MembershipCard from '@/app/components/Wallet/MembershipCard.vue'
-import PointsCard from '@/app/components/Wallet/PointsCard.vue'
-import CashbackCard from '@/app/components/Wallet/CashbackCard.vue'
-import DaypassCard from '@/app/components/Wallet/DaypassCard.vue'
-import BundleCard from '@/app/components/Wallet/BundleCard.vue'
-import GiftcardCard from '@/app/components/Wallet/GiftcardCard.vue'
-import CouponCard from '@/app/components/Wallet/CouponCard.vue'
+import WalletPassPreview from '@/app/components/Wallet/WalletPassPreview.vue'
+import TextColorField from '@/app/components/Wallet/TextColorField.vue'
+import { readTextColors, textContrastIssues } from '@/application/wallet/utils/walletTextColor'
 import type { CreateWalletDto } from '@/application/wallet/dto/CreateWalletDto'
 import type { WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
 import type { WalletType } from '@/domain/wallet/entities/Wallet'
-import type { Pass } from '@/domain/pass/entities/Pass'
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit  = defineEmits<{ 'update:modelValue': [v: boolean] }>()
@@ -92,15 +86,10 @@ watch(
 const selectedWt = computed(() => findWalletTypeConfig(form.type))
 
 
-const previewPass: Pass = {
-  id: 'preview', walletId: 'preview', token: 'preview',
-  firstName: 'Juan', lastName: 'Pérez', phone: '', customerName: 'Juan Pérez',
-  createdAt: new Date().toISOString(), data: { type: 'stamps', currentStamps: 3 },
-}
-
-function getPreviewPass(): Pass {
-  return { ...previewPass, data: findWalletTypeConfig(form.type).previewData(form.rules) }
-}
+// Color del texto elegido (null = automático) para la vista previa y la validación.
+const textColors = computed(() => readTextColors(form.theme))
+const previewText = computed(() => (textColors.value.mode === 'custom' ? textColors.value : null))
+const hasTextContrastIssue = computed(() => textContrastIssues(textColors.value, form.primaryColor).length > 0)
 
 const STEPS = [
   { n: 1, label: 'Tipo',         optional: false },
@@ -114,7 +103,7 @@ const selectedTypeLocked = computed(() => creationTypes.value.find(t => t.value 
 
 const canGoNext = computed(() => {
   if (selectedTypeLocked.value) return false
-  if (step.value === 2) return form.businessName.trim().length > 0
+  if (step.value === 2) return form.businessName.trim().length > 0 && !hasTextContrastIssue.value
   return true
 })
 
@@ -376,6 +365,10 @@ async function handleSubmit() {
                       </div>
 
                       <div class="field full-span">
+                        <TextColorField v-model:theme="form.theme" :background="form.primaryColor" />
+                      </div>
+
+                      <div class="field full-span">
                         <button type="button" class="opt-toggle" @click="showOptionalFields = !showOptionalFields">
                           <span class="opt-toggle-label">Descripcion y terminos de uso</span>
                           <span class="opt-badge">Opcional</span>
@@ -399,13 +392,18 @@ async function handleSubmit() {
                       </div>
                     </div>
 
-                    <div class="color-strip">
-                      <div class="strip-fill" :style="{ background: form.primaryColor }" />
-                      <div class="strip-row">
-                        <span class="strip-dot" :style="{ background: form.primaryColor }" />
-                        <span class="strip-lbl">Vista previa de colores</span>
-                        <span class="strip-dot" :style="{ background: form.accentColor, opacity: 0.75 }" />
-                      </div>
+                    <div class="branding-preview">
+                      <p class="branding-preview-label">Así se verá en Apple Wallet</p>
+                      <WalletPassPreview
+                        compact
+                        :rules="form.rules"
+                        :business-name="form.businessName"
+                        :logo-url="form.logoUrl || null"
+                        :background="form.primaryColor"
+                        :accent="form.accentColor"
+                        :text-color="previewText?.text ?? null"
+                        :label-color="previewText?.label ?? null"
+                      />
                     </div>
                   </div>
                 </template>
@@ -446,15 +444,17 @@ async function handleSubmit() {
                   </div>
                   <div class="preview-wrap">
                     <div class="preview-card-zone">
-                      <StampsCard     v-if="form.type === 'stamps'"     :pass="getPreviewPass()" :wallet="(form as any)" />
-                      <MembershipCard v-else-if="form.type === 'membership'" :pass="getPreviewPass()" :wallet="(form as any)" />
-                      <PointsCard     v-else-if="form.type === 'points'"     :pass="getPreviewPass()" :wallet="(form as any)" />
-                      <CashbackCard   v-else-if="form.type === 'cashback'"   :pass="getPreviewPass()" :wallet="(form as any)" />
-                      <DaypassCard    v-else-if="form.type === 'daypass'"    :pass="getPreviewPass()" :wallet="(form as any)" />
-                      <BundleCard     v-else-if="form.type === 'bundle'"     :pass="getPreviewPass()" :wallet="(form as any)" />
-                      <GiftcardCard   v-else-if="form.type === 'giftcard'"   :pass="getPreviewPass()" :wallet="(form as any)" />
-                      <CouponCard     v-else-if="form.type === 'coupon'"     :pass="getPreviewPass()" :wallet="(form as any)" />
-                      <p class="preview-caption">Vista previa · El diseño final puede variar por dispositivo</p>
+                      <WalletPassPreview
+                        :rules="form.rules"
+                        :business-name="form.businessName"
+                        :logo-url="form.logoUrl || null"
+                        :background="form.primaryColor"
+                        :accent="form.accentColor"
+                        :text-color="previewText?.text ?? null"
+                        :label-color="previewText?.label ?? null"
+                        :alt-text="form.theme.barcode?.altText ?? null"
+                      />
+                      <p class="preview-caption">Estimado de Apple Wallet con datos de ejemplo · Google Wallet ajusta su propio diseño</p>
                     </div>
                     <div class="summary-card">
                       <div class="summary-row">
@@ -818,11 +818,8 @@ async function handleSubmit() {
   background: var(--danger-bg);
   border-top: 1px solid var(--border);
 }
-.color-strip   { margin: 16px -20px -20px; overflow: hidden; }
-.strip-fill    { height: 6px; }
-.strip-row     { display: flex; align-items: center; gap: 8px; padding: 8px 20px; background: var(--bg-field); border-top: 1px solid var(--border); }
-.strip-dot     { width: 10px; height: 10px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.08); }
-.strip-lbl     { flex: 1; font-size: 10px; font-weight: 600; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.05em; }
+.branding-preview       { margin-top: 16px; padding: 16px; border-radius: 12px; background: var(--bg-field); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.branding-preview-label { margin: 0; font-size: 10px; font-weight: 600; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.05em; }
 
 /* Image upload */
 .img-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--bg-surface); }

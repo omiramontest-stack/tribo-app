@@ -21,7 +21,12 @@ const {
   generate, regenerate, reset,
 } = usePassDownloadLink()
 
-const QR_SIZE = 232
+/** Tamaño del QR en pantalla: grande para escanearlo a ~30 cm desde el mostrador. */
+const QR_SIZE_PX = 232
+/** Margen blanco alrededor del QR (zona de silencio + marco). */
+const QR_FRAME_PADDING_PX = 12
+const QR_FRAME_SIZE_PX = QR_SIZE_PX + QR_FRAME_PADDING_PX * 2
+const COPIED_FEEDBACK_MS = 2000
 const copied = ref(false)
 const closeBtn = ref<HTMLButtonElement | null>(null)
 let copiedTimer: ReturnType<typeof setTimeout> | null = null
@@ -67,7 +72,7 @@ async function copyLink() {
     await navigator.clipboard.writeText(link.value.url)
     copied.value = true
     if (copiedTimer) clearTimeout(copiedTimer)
-    copiedTimer = setTimeout(() => { copied.value = false }, 2000)
+    copiedTimer = setTimeout(() => { copied.value = false }, COPIED_FEEDBACK_MS)
   } catch {
     toast.show('No se pudo copiar el enlace', 'error')
   }
@@ -107,13 +112,13 @@ async function copyLink() {
             <div
               class="qr-frame"
               :class="{ 'qr-frame--success': phase === 'downloaded' }"
-              :style="{ '--brand': brandColor, width: QR_SIZE + 24 + 'px', height: QR_SIZE + 24 + 'px' }"
+              :style="{ '--brand': brandColor, width: `${QR_FRAME_SIZE_PX}px`, height: `${QR_FRAME_SIZE_PX}px` }"
             >
               <!-- QR -->
               <WalletQR
                 v-if="showQr"
                 :url="link!.url"
-                :size="QR_SIZE"
+                :size="QR_SIZE_PX"
                 class="qr-canvas"
                 :class="{ 'qr-canvas--dimmed': qrDimmed }"
                 aria-hidden="true"
