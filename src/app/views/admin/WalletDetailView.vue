@@ -52,7 +52,8 @@ const loadingMore   = ref(false)
 const searching     = ref(false)
 const passesSentinelRef = ref<HTMLElement | null>(null)
 const isMobile = ref(window.matchMedia('(max-width: 767px)').matches)
-const searchQuery = ref('')
+// `?q=` permite llegar con un cliente ya buscado (p. ej. desde el historial de actividad).
+const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const debouncedSearch = useDebounce(searchQuery, 350)
 
 // Con texto de búsqueda se buscan TODOS los pases (activos, completados y archivados):
@@ -123,9 +124,14 @@ const stats = computed(() => [
 ])
 
 onMounted(async () => {
+  const walletLoaded = walletStore.fetchWalletById(id)
+  // Con búsqueda inicial hace falta conocer el tipo de wallet para elegir el filtro de estado.
+  const passesLoaded = isSearching.value
+    ? walletLoaded.then(() => passStore.fetchPassesByWallet(id, 1, debouncedSearch.value, listStatus.value))
+    : passStore.fetchPassesByWallet(id, 1, '', 'active')
   await Promise.all([
-    walletStore.fetchWalletById(id),
-    passStore.fetchPassesByWallet(id, 1, '', 'active'),
+    walletLoaded,
+    passesLoaded,
     orgStore.members.length === 0 && orgStore.activeOrgId
       ? orgStore.fetchMembers(orgStore.activeOrgId)
       : Promise.resolve(),
