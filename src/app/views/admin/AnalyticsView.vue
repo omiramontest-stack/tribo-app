@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { apiClient } from '@/infrastructure/http/ApiClient'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
 import { useRouter } from 'vue-router'
+import { customerPassRoute } from '@/app/utils/customerRoute'
 import DateRangePicker from '@/app/components/Shared/DateRangePicker.vue'
 import {
   DEFAULT_DATE_RANGE_PRESET, presetSelection, selectionLabel, selectionQuery, selectionSlug,
@@ -10,6 +11,13 @@ import {
 } from '@/application/analytics/dateRange'
 import ActivityRow from '@/app/components/Analytics/ActivityRow.vue'
 import ActivityHistoryDrawer from '@/app/components/Analytics/ActivityHistoryDrawer.vue'
+import DeltaBadge from '@/app/components/Analytics/DeltaBadge.vue'
+import AnalyticsWidgetsGrid from '@/app/components/Analytics/AnalyticsWidgetsGrid.vue'
+import AnalyticsCustomizePanel from '@/app/components/Analytics/AnalyticsCustomizePanel.vue'
+import { useAnalyticsDashboard } from '@/app/composables/useAnalyticsDashboard'
+import { axisTicks, bucketLabel, bucketTooltip } from '@/application/analytics/analyticsFormat'
+import { walletTypeConfig } from '@/app/config/walletTypeConfig'
+import type { ChartGranularity, PeriodTotals } from '@/domain/analytics/entities/AnalyticsSections'
 import { useActivityFeed } from '@/app/composables/useActivityFeed'
 import type { ActivityItem } from '@/domain/analytics/entities/ActivityItem'
 
@@ -34,6 +42,8 @@ interface EventBreakdown { type: string; count: number; percent: number }
 interface AnalyticsResponse {
   summary: Summary
   chartByDay: ChartPoint[]
+  /** Serie con granularidad (hora/día/semana); versiones previas de la API no la envían. */
+  chart?: { granularity: ChartGranularity; points: ChartPoint[] }
   recentActivity: ActivityEvent[]
   topWallets: TopWallet[]
   eventBreakdown: EventBreakdown[]
@@ -152,6 +162,9 @@ function dayLabel(iso: string) { return DAYS[new Date(iso).getDay()] }
 // ── State ──────────────────────────────────────────────────────────────────
 const orgStore       = useOrganizationStore()
 const range          = ref<DateRangeSelection>(presetSelection(DEFAULT_DATE_RANGE_PRESET))
+// Secciones opcionales y comparación: la vista clásica no cambia si el usuario no las agrega.
+const dashboard      = useAnalyticsDashboard({ range })
+const customizeOpen  = ref(false)
 const loading        = ref(false)
 const data           = ref<AnalyticsResponse | null>(null)
 const hoveredBarIdx  = ref<number | null>(null)
@@ -162,20 +175,31 @@ const router = useRouter()
 const previewActivity = useActivityFeed({ pageSize: FEED_PREVIEW, active: ref(true) })
 
 function openActivityPass(item: ActivityItem) {
-  router.push({
-    name: 'WalletDetail',
-    params: { id: item.walletId },
-    query: { q: `${item.customerFirstName} ${item.customerLastName}`.trim() },
-  })
+  router.push(customerPassRoute({ walletId: item.walletId, name: `${item.customerFirstName} ${item.customerLastName}`.trim() }))
 }
 
 // ── Bar chart ──────────────────────────────────────────────────────────────
-const barPoints     = computed(() => data.value?.chartByDay ?? [])
-const barMax        = computed(() => Math.max(...barPoints.value.map(p => p.count), 1))
+const barPoints     = computed(() => data.value?.chart?.points ?? data.value?.chartByDay ?? [])
+const granularity   = computed<ChartGranularity>(() => data.value?.chart?.granularity ?? 'day')
+/** Periodo anterior alineado barra por barra (solo con "Comparar" activo). */
+const previousCounts = computed<number[]>(() =>
+  dashboard.compareWithPrevious.value ? (dashboard.sections.value.comparison?.series.map(p => p.previous) ?? []) : [])
+const chartMax      = computed(() => Math.max(0, ...barPoints.value.map(p => p.count), ...previousCounts.value))
+const barMax        = computed(() => Math.max(chartMax.value, 1))
+const yTicks        = computed(() => axisTicks(chartMax.value))
+const chartTitle    = computed(() => ({ hour: 'Escaneos por hora', day: 'Escaneos por día', week: 'Escaneos por semana' })[granularity.value])
 const totalBarScans = computed(() => barPoints.value.reduce((s, p) => s + p.count, 0))
 const hoveredBar    = computed(() => hoveredBarIdx.value !== null ? barPoints.value[hoveredBarIdx.value] : null)
 
-const showDailyDetail = computed(() => barPoints.value.length <= DAILY_DETAIL_MAX_DAYS)
+const showDailyDetail = computed(() => granularity.value === 'day' && barPoints.value.length <= DAILY_DETAIL_MAX_DAYS)
+
+function walletTypeLabel(type: string) {
+  return walletTypeConfig.find(c => c.value === type)?.label ?? type
+}
+
+function pointLabel(key: string) {
+  return granularity.value === 'day' ? shortDate(key) : bucketLabel(key, granularity.value)
+}
 
 /** Máximo de fechas visibles en el eje X: el paso se ajusta al largo del rango. */
 const MAX_X_LABELS = 10
@@ -186,37 +210,46 @@ function barPct(count: number) {
 }
 
 // ── KPI cards ──────────────────────────────────────────────────────────────
+/** Totales actual/anterior para la variación de cada KPI (solo con "Comparar" activo). */
+const comparisonTotals = computed(() =>
+  dashboard.compareWithPrevious.value ? dashboard.sections.value.comparison ?? null : null)
+
+function kpiComparison(field: keyof PeriodTotals) {
+  const c = comparisonTotals.value
+  return c ? { current: c.current[field], previous: c.previous[field] } : null
+}
+
 const kpis = computed(() => {
   const s = data.value?.summary
   if (!s) return []
   return [
     {
       key: 'scans',  label: 'Escaneos totales',
-      display: s.totalScans.toLocaleString(),       suffix: '', delta: s.deltaScans,
+      display: s.totalScans.toLocaleString(),       suffix: '', comparison: kpiComparison('scans'),
       spark: barPoints.value.map(p => p.count),     highlight: false,
       iconPath: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v3M14 18v3M17 21h4"/>',
     },
     {
       key: 'passes', label: 'Pases activos',
-      display: s.totalPasses.toLocaleString(),      suffix: '', delta: s.deltaPasses,
+      display: s.totalPasses.toLocaleString(),      suffix: '', comparison: null,
       spark: [] as number[],                        highlight: false,
       iconPath: '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20"/><circle cx="17" cy="15" r="1.5" fill="currentColor" stroke="none"/>',
     },
     {
       key: 'new',    label: 'Nuevos pases',
-      display: s.newPassesInPeriod.toLocaleString(), suffix: '', delta: s.deltaNewPasses,
+      display: s.newPassesInPeriod.toLocaleString(), suffix: '', comparison: kpiComparison('newPasses'),
       spark: [] as number[],                         highlight: false,
       iconPath: '<path d="M12 5v14M5 12h14"/>',
     },
     {
-      key: 'redeem', label: 'Canjes totales',
-      display: s.totalRedemptions.toLocaleString(), suffix: '', delta: s.deltaRedemptions,
+      key: 'redeem', label: 'Canjes',
+      display: s.totalRedemptions.toLocaleString(), suffix: '', comparison: kpiComparison('redemptions'),
       spark: [] as number[],                        highlight: false,
       iconPath: '<path d="M9 12l2 2 4-4"/><rect x="3" y="4" width="18" height="18" rx="2"/>',
     },
     {
       key: 'ret',    label: 'Retención',
-      display: s.retentionRate.toFixed(1),          suffix: '%', delta: s.deltaRetention,
+      display: s.retentionRate.toFixed(1),          suffix: '%', comparison: kpiComparison('retentionRate'),
       spark: [] as number[],                        highlight: true,
       iconPath: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>',
     },
@@ -361,6 +394,13 @@ onMounted(load)
     <!-- ── Controls ─────────────────────────────────────────────────────── -->
     <div class="controls-row">
       <DateRangePicker v-model="range" />
+      <div class="controls-actions">
+      <button class="export-btn" :class="{ 'export-btn--on': dashboard.isCustomized.value }" @click="customizeOpen = true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>
+        </svg>
+        Personalizar
+      </button>
       <button class="export-btn" :disabled="!data" @click="exportCSV">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
@@ -369,6 +409,7 @@ onMounted(load)
         </svg>
         Exportar
       </button>
+      </div>
     </div>
 
     <!-- ── Loading ──────────────────────────────────────────────────────── -->
@@ -395,16 +436,7 @@ onMounted(load)
             <div class="kpi-icon-wrap">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" v-html="kpi.iconPath" />
             </div>
-            <span
-              v-if="kpi.delta !== undefined"
-              class="delta-chip"
-              :class="kpi.delta >= 0 ? 'delta-up' : 'delta-down'"
-            >
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-                <path :d="kpi.delta >= 0 ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'" />
-              </svg>
-              {{ kpi.delta >= 0 ? '+' : '' }}{{ kpi.delta }}%
-            </span>
+            <DeltaBadge v-if="kpi.comparison" :current="kpi.comparison.current" :previous="kpi.comparison.previous" />
           </div>
           <div class="kpi-bottom">
             <div class="kpi-value">
@@ -435,25 +467,24 @@ onMounted(load)
         <div class="card">
           <div class="card-head">
             <div>
-              <h3 class="card-title">Escaneos por día</h3>
+              <h3 class="card-title">{{ chartTitle }}</h3>
               <p class="card-sub">Actividad en el período seleccionado</p>
             </div>
             <div class="chart-total">
               <div class="chart-total-value">{{ hoveredBar ? hoveredBar.count : totalBarScans.toLocaleString() }}</div>
-              <div class="chart-total-label">{{ hoveredBar ? shortDate(hoveredBar.date) : 'total período' }}</div>
+              <div class="chart-total-label">{{ hoveredBar ? bucketTooltip(hoveredBar.date, granularity) : 'total período' }}</div>
             </div>
           </div>
 
           <div v-if="barPoints.length" class="bar-chart-wrap">
             <div class="bar-yaxis">
-              <span>{{ barMax }}</span>
-              <span>{{ Math.round(barMax / 2) }}</span>
-              <span>0</span>
+              <span v-for="tick in yTicks" :key="tick">{{ tick }}</span>
             </div>
             <div class="bar-main">
               <div class="bar-area">
-                <div class="bar-grid-line" style="top: 0;" />
-                <div class="bar-grid-line" style="top: 50%;" />
+                <div v-if="chartMax > 0" class="bar-grid-line" style="top: 0;" />
+                <div v-if="yTicks.length > 2" class="bar-grid-line" style="top: 50%;" />
+                <p v-if="chartMax === 0" class="bar-empty">Sin escaneos en este periodo</p>
                 <div class="bar-columns">
                   <div
                     v-for="(point, i) in barPoints"
@@ -462,11 +493,18 @@ onMounted(load)
                     @mouseenter="hoveredBarIdx = i"
                     @mouseleave="hoveredBarIdx = null"
                   >
-                    <div v-if="hoveredBarIdx === i && point.count > 0" class="bar-tooltip">
+                    <div v-if="hoveredBarIdx === i && (point.count > 0 || previousCounts[i])" class="bar-tooltip">
                       <span class="bar-tooltip-val">{{ point.count }}</span>
                       <span class="bar-tooltip-sep">·</span>
-                      {{ shortDate(point.date) }}
+                      {{ bucketTooltip(point.date, granularity) }}
+                      <template v-if="previousCounts.length"> · antes {{ previousCounts[i] ?? 0 }}</template>
                     </div>
+                    <div
+                      v-if="previousCounts[i]"
+                      class="bar-prev"
+                      :style="{ bottom: `${barPct(previousCounts[i])}%` }"
+                      aria-hidden="true"
+                    />
                     <span
                       v-if="showDailyDetail && point.count > 0"
                       class="bar-val"
@@ -487,7 +525,7 @@ onMounted(load)
                 <div v-for="(point, i) in barPoints" :key="i" class="bar-xl-col">
                   <template v-if="i % xLabelStep === 0 || i === barPoints.length - 1">
                     <span v-if="showDailyDetail" class="bar-xl-day" :class="{ 'bar-xl--active': hoveredBarIdx === i }">{{ dayLabel(point.date) }}</span>
-                    <span class="bar-xl-date" :class="{ 'bar-xl--active': hoveredBarIdx === i }">{{ shortDate(point.date) }}</span>
+                    <span class="bar-xl-date" :class="{ 'bar-xl--active': hoveredBarIdx === i }">{{ pointLabel(point.date) }}</span>
                   </template>
                 </div>
               </div>
@@ -603,15 +641,15 @@ onMounted(load)
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--primary-text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <path :d="WALLET_TYPE_ICONS[w.walletType] ?? WALLET_TYPE_ICONS.stamps" />
                   </svg>
-                  {{ w.walletType }}
+                  {{ walletTypeLabel(w.walletType) }}
                 </span>
               </td>
               <td class="wtd wtd-num">{{ w.totalScans.toLocaleString() }}</td>
               <td class="wtd wtd-muted">{{ w.activeCount.toLocaleString() }}</td>
               <td class="wtd wtd-last">
-                <span class="delta-chip" :class="w.delta7d >= 0 ? 'delta-up' : 'delta-down'">
+                <span v-if="w.delta7d !== 0" class="delta-chip" :class="w.delta7d > 0 ? 'delta-up' : 'delta-down'">
                   <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
-                    <path :d="w.delta7d >= 0 ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'" />
+                    <path :d="w.delta7d > 0 ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'" />
                   </svg>
                   {{ Math.abs(w.delta7d) }}%
                 </span>
@@ -626,9 +664,9 @@ onMounted(load)
             <div class="wallet-mob-body">
               <div class="wallet-mob-top">
                 <span class="wtd-name" style="padding:0">{{ w.walletName }}</span>
-                <span class="delta-chip" :class="w.delta7d >= 0 ? 'delta-up' : 'delta-down'">
+                <span v-if="w.delta7d !== 0" class="delta-chip" :class="w.delta7d > 0 ? 'delta-up' : 'delta-down'">
                   <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
-                    <path :d="w.delta7d >= 0 ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'" />
+                    <path :d="w.delta7d > 0 ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'" />
                   </svg>
                   {{ Math.abs(w.delta7d) }}%
                 </span>
@@ -638,7 +676,7 @@ onMounted(load)
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--primary-text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <path :d="WALLET_TYPE_ICONS[w.walletType] ?? WALLET_TYPE_ICONS.stamps" />
                   </svg>
-                  {{ w.walletType }}
+                  {{ walletTypeLabel(w.walletType) }}
                 </span>
                 <span class="mob-stat">{{ w.totalScans.toLocaleString() }} escaneos</span>
                 <span class="mob-stat">{{ w.activeCount.toLocaleString() }} activos</span>
@@ -647,6 +685,24 @@ onMounted(load)
           </div>
         </div>
       </div>
+
+      <!-- Secciones agregadas por el usuario (opcionales) -->
+      <AnalyticsWidgetsGrid
+        v-if="dashboard.widgets.value.length"
+        :widgets="dashboard.widgets.value"
+        :sections="dashboard.sections.value"
+        :loading="dashboard.loading.value"
+        :error="dashboard.error.value"
+        @remove="dashboard.removeWidget"
+        @retry="dashboard.reload"
+      />
+      <button v-else type="button" class="discover-card" @click="customizeOpen = true">
+        <span class="discover-icon" aria-hidden="true">+</span>
+        <span>
+          <strong>Agrega más análisis a tu tablero</strong>
+          <span class="discover-sub">Oportunidades de venta, embudo de clientes, horarios de visita y más. Tu vista actual no cambia.</span>
+        </span>
+      </button>
 
     </template>
 
@@ -661,6 +717,16 @@ onMounted(load)
 
     <!-- ── Activity drawer ───────────────────────────────────────────────── -->
     <ActivityHistoryDrawer v-model="feedDrawerOpen" />
+    <AnalyticsCustomizePanel
+      v-model="customizeOpen"
+      :widgets="dashboard.widgets.value"
+      :compare-with-previous="dashboard.compareWithPrevious.value"
+      @add="dashboard.addWidget"
+      @remove="dashboard.removeWidget"
+      @move="dashboard.moveWidget"
+      @compare="dashboard.setCompareWithPrevious"
+      @reset="dashboard.resetToClassic"
+    />
 
   </div>
 </template>
@@ -1126,5 +1192,59 @@ onMounted(load)
 }
 @media (max-width: 480px) {
   .kpi-grid { grid-template-columns: 1fr; }
+}
+.controls-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.export-btn--on { border-color: var(--primary-mid); color: var(--primary-text); }
+
+.bar-area { position: relative; }
+.bar-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+.bar-col { position: relative; }
+.bar-prev {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  height: 0;
+  border-top: 2px dashed var(--text-faint);
+  pointer-events: none;
+}
+
+.discover-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1.5px dashed var(--border);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: var(--text-medium);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.discover-card:hover { border-color: var(--primary-mid); background: var(--bg-surface); }
+.discover-card strong { display: block; font-size: 14px; color: var(--text-ink); }
+.discover-sub { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-muted); }
+.discover-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--primary-light);
+  color: var(--primary-text);
+  font-size: 20px;
+  font-weight: 700;
 }
 </style>

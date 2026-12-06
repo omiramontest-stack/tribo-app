@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import DateRangePicker from '@/app/components/Shared/DateRangePicker.vue'
+import AnalyticsWidgetsGrid from '@/app/components/Analytics/AnalyticsWidgetsGrid.vue'
+import AnalyticsCustomizePanel from '@/app/components/Analytics/AnalyticsCustomizePanel.vue'
+import { useAnalyticsDashboard } from '@/app/composables/useAnalyticsDashboard'
 import {
   DEFAULT_DATE_RANGE_PRESET, presetSelection, selectionQuery, type DateRangeSelection,
 } from '@/application/analytics/dateRange'
@@ -39,6 +42,9 @@ interface WalletAnalyticsResponse {
 }
 
 const range   = ref<DateRangeSelection>(presetSelection(DEFAULT_DATE_RANGE_PRESET))
+// Mismas secciones opcionales que la analítica general, limitadas a esta wallet.
+const dashboard     = useAnalyticsDashboard({ range, walletId })
+const customizeOpen = ref(false)
 const loading = ref(false)
 const data    = ref<WalletAnalyticsResponse | null>(null)
 
@@ -132,7 +138,15 @@ onMounted(load)
       >
         ← Volver
       </button>
-      <DateRangePicker v-model="range" />
+      <div class="wa-controls">
+        <DateRangePicker v-model="range" />
+        <button type="button" class="wa-customize" :class="{ 'wa-customize--on': dashboard.isCustomized.value }" @click="customizeOpen = true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>
+          </svg>
+          Personalizar
+        </button>
+      </div>
     </div>
 
     <!-- Loading skeleton -->
@@ -140,8 +154,9 @@ onMounted(load)
       <div v-for="i in 6" :key="i" style="height: 104px; background: var(--bg-surface); border-radius: 12px; border: 1px solid var(--border); animation: pulse 1.5s ease-in-out infinite;" />
     </div>
 
-    <!-- KPI Cards -->
-    <div v-else-if="data" class="kpi-grid">
+    <!-- KPI Cards (totales históricos; el periodo aplica a las secciones agregadas) -->
+    <p v-if="data && !loading" class="wa-scope-note">Totales desde que se creó la wallet</p>
+    <div v-if="!loading && data" class="kpi-grid">
       <div
         v-for="kpi in kpis"
         :key="kpi.label"
@@ -287,6 +302,27 @@ onMounted(load)
       </p>
     </div>
 
+    <!-- Secciones agregadas por el usuario, limitadas a esta wallet y al periodo elegido -->
+    <AnalyticsWidgetsGrid
+      v-if="dashboard.widgets.value.length"
+      :widgets="dashboard.widgets.value"
+      :sections="dashboard.sections.value"
+      :loading="dashboard.loading.value"
+      :error="dashboard.error.value"
+      @remove="dashboard.removeWidget"
+      @retry="dashboard.reload"
+    />
+
+    <AnalyticsCustomizePanel
+      v-model="customizeOpen"
+      :widgets="dashboard.widgets.value"
+      :compare-with-previous="dashboard.compareWithPrevious.value"
+      @add="dashboard.addWidget"
+      @remove="dashboard.removeWidget"
+      @move="dashboard.moveWidget"
+      @compare="dashboard.setCompareWithPrevious"
+      @reset="dashboard.resetToClassic"
+    />
   </div>
 </template>
 
@@ -332,4 +368,22 @@ onMounted(load)
   .insights-grid { grid-template-columns: 1fr; }
   .insights-day-card { order: 0; grid-column: auto; }
 }
+.wa-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.wa-customize {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-medium);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wa-customize--on { border-color: var(--primary-mid); color: var(--primary-text); }
+.wa-scope-note { margin: 0 0 -12px; font-size: 12px; color: var(--text-faint); }
 </style>

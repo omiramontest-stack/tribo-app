@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { customerPassRoute } from '@/app/utils/customerRoute'
 import ActivityRow from '@/app/components/Analytics/ActivityRow.vue'
 import ActivityFilterBar from '@/app/components/Analytics/ActivityFilterBar.vue'
 import { useActivityFeed } from '@/app/composables/useActivityFeed'
@@ -65,11 +66,7 @@ function showNewEvents() {
 
 function openPass(item: ActivityItem) {
   close()
-  router.push({
-    name: 'WalletDetail',
-    params: { id: item.walletId },
-    query: { q: `${item.customerFirstName} ${item.customerLastName}`.trim() },
-  })
+  router.push(customerPassRoute({ walletId: item.walletId, name: `${item.customerFirstName} ${item.customerLastName}`.trim() }))
 }
 </script>
 
