@@ -6,6 +6,7 @@ import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 import { parseApiError } from '@/app/composables/useApiError'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
 import ThemeEditor from '@/app/components/Wallet/ThemeEditor.vue'
+import { sanitizeWalletTheme, toEditableWalletDesign } from '@/application/wallet/utils/walletDesign'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
 import type { WalletRules } from '@/domain/wallet/entities/WalletRules'
 import type { WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
@@ -62,16 +63,21 @@ interface EditForm {
   theme: WalletThemeOverrides
 }
 
+/**
+ * Carga la wallet en el modelo de diseño simplificado. Un logo/color de override
+ * antiguo pasa a los campos de Branding, así el logo que se edita es el que se ve.
+ */
 function buildForm(w: Wallet): EditForm {
+  const design = toEditableWalletDesign(w)
   return {
     businessName:  w.businessName,
-    logoUrl:       w.logoUrl ?? '',
-    primaryColor:  w.primaryColor,
-    accentColor:   w.accentColor,
+    logoUrl:       design.logoUrl,
+    primaryColor:  design.primaryColor,
+    accentColor:   design.accentColor,
     description:   w.description ?? '',
     businessRules: w.businessRules ?? '',
     rules:         JSON.parse(JSON.stringify(w.rules)) as WalletRules,
-    theme:         JSON.parse(JSON.stringify(w.theme ?? {})) as WalletThemeOverrides,
+    theme:         design.theme,
   }
 }
 
@@ -119,7 +125,9 @@ async function save() {
       description:   form.description.trim(),
       businessRules: form.businessRules.trim() || null,
       rules:         form.rules,
-      theme:         Object.keys(form.theme).length > 0 ? form.theme : null,
+      // Siempre se envía el theme limpio: borra overrides antiguos (logo, colores,
+      // tipografía, degradado) que impedían ver los cambios de Branding.
+      theme:         sanitizeWalletTheme(form.theme),
     })
     apiSuccess.value = true
     emit('updated', updated)
@@ -287,7 +295,7 @@ function close() {
               <!-- Colors -->
               <div class="form-grid-2">
                 <div class="field">
-                  <label class="field-label">Color principal</label>
+                  <label class="field-label">Fondo</label>
                   <div class="color-picker-row">
                     <input v-model="form.primaryColor" type="color" class="color-swatch" />
                     <span class="color-hex">{{ form.primaryColor }}</span>
@@ -295,7 +303,7 @@ function close() {
                   </div>
                 </div>
                 <div class="field">
-                  <label class="field-label">Color acento</label>
+                  <label class="field-label">Acento</label>
                   <div class="color-picker-row">
                     <input v-model="form.accentColor" type="color" class="color-swatch" />
                     <span class="color-hex">{{ form.accentColor }}</span>
@@ -306,7 +314,7 @@ function close() {
 
               <!-- Color preview strip -->
               <div class="color-preview-strip">
-                <div class="strip-fill" :style="{ background: `linear-gradient(135deg, ${form.primaryColor}, ${form.accentColor})` }" />
+                <div class="strip-fill" :style="{ background: form.primaryColor }" />
                 <div class="strip-info">
                   <div class="strip-dot" :style="{ background: form.primaryColor }" />
                   <span class="strip-label">Vista previa de colores</span>
@@ -359,10 +367,10 @@ function close() {
             <section class="form-section">
               <p class="section-title">Personalización visual avanzada</p>
               <p class="section-hint">
-                Personaliza colores, tipografía, código de barras y datos de contacto del pase.
+                Texto del código QR y datos de contacto del reverso del pase.
                 Estos ajustes son opcionales — los campos vacíos usan los valores de "Marca".
               </p>
-              <ThemeEditor :theme="form.theme" :base="themeBase" />
+              <ThemeEditor v-model:theme="form.theme" :base="themeBase" mode="wallet" />
             </section>
           </template>
 

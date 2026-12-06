@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { WalletThemeOverrides, FontKey } from '@/domain/wallet/entities/WalletTheme'
+import type { WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
 import { resolveTheme } from '@/application/wallet/utils/themeResolver'
-import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 
 interface WalletBase {
   primaryColor: string
@@ -11,59 +10,33 @@ interface WalletBase {
   businessName: string
 }
 
-const props = defineProps<{
-  theme: WalletThemeOverrides
+/**
+ * Editor del diseño simplificado (ver `application/wallet/utils/walletDesign.ts`).
+ *  - mode `wallet`: texto alterno del QR y datos de contacto. Los colores y el logo
+ *    se editan en Branding (campos propios de la wallet).
+ *  - mode `tier`:   solo Fondo y Acento del nivel.
+ */
+const props = withDefaults(defineProps<{
   base: WalletBase
+  mode?: 'wallet' | 'tier'
   showPreview?: boolean
-  hideLogoOverride?: boolean
-}>()
-
-const logoFileInput  = ref<HTMLInputElement | null>(null)
-const stripFileInput = ref<HTMLInputElement | null>(null)
-
-const { uploading: uploadingLogo,  error: logoUploadError,  upload: uploadLogoImg  } = useImgbbUpload()
-const { uploading: uploadingStrip, error: stripUploadError, upload: uploadStripImg } = useImgbbUpload()
-
-async function handleLogoFile(file: File) {
-  ensureAssets()
-  const url = await uploadLogoImg(file)
-  if (url) props.theme.assets!.logoUrl = url
-}
-
-async function handleStripFile(file: File) {
-  ensureAssets()
-  const url = await uploadStripImg(file)
-  if (url) props.theme.assets!.stripImageUrl = url
-}
-
-const resolved = computed(() => resolveTheme(props.theme, props.base))
-
-const previewStyle = computed(() => {
-  const bg = resolved.value.background
-  const to = resolved.value.gradientTo
-  return {
-    background: to ? `linear-gradient(135deg, ${bg}, ${to})` : bg,
-    color: resolved.value.foreground,
-    fontFamily: fontFamilyMap[resolved.value.fontKey],
-  }
+}>(), {
+  mode: 'wallet',
+  showPreview: false,
 })
 
-const fontFamilyMap: Record<FontKey, string> = {
-  system:  'system-ui, -apple-system, sans-serif',
-  rounded: '"Plus Jakarta Sans", system-ui, sans-serif',
-  serif:   'Georgia, "Times New Roman", serif',
-  mono:    '"Menlo", "Consolas", "Courier New", monospace',
-}
+/** v-model:theme — cada cambio emite un objeto nuevo (sin mutar el del padre). */
+const theme = defineModel<WalletThemeOverrides>('theme', { required: true })
 
-const FONT_OPTIONS: { value: FontKey; label: string }[] = [
-  { value: 'system',  label: 'Sistema'    },
-  { value: 'rounded', label: 'Redondeada' },
-  { value: 'serif',   label: 'Serif'      },
-  { value: 'mono',    label: 'Mono'       },
-]
+const resolved = computed(() => resolveTheme(theme.value, props.base))
 
-// ── Section collapse state: colors + typography open by default ────────────
-const openSections = ref<Set<string>>(new Set(['colors', 'typography']))
+const previewStyle = computed(() => ({
+  background: resolved.value.background,
+  color: resolved.value.foreground,
+}))
+
+// ── Section collapse state ─────────────────────────────────────────────────
+const openSections = ref<Set<string>>(new Set(props.mode === 'tier' ? ['colors'] : ['back']))
 function toggleSection(key: string) {
   const s = openSections.value
   if (s.has(key)) s.delete(key)
@@ -71,33 +44,26 @@ function toggleSection(key: string) {
 }
 
 // ── Mutations ──────────────────────────────────────────────────────────────
-function ensureColors()     { if (!props.theme.colors)     props.theme.colors     = {} }
-function ensureTypography() { if (!props.theme.typography) props.theme.typography = {} }
-function ensureBarcode()    { if (!props.theme.barcode)    props.theme.barcode    = {} }
-function ensureAssets()     { if (!props.theme.assets)     props.theme.assets     = {} }
-function ensureBack()       { if (!props.theme.back)       props.theme.back       = {} }
+type EditableColor = 'background' | 'accent'
 
-function setColor(key: keyof NonNullable<WalletThemeOverrides['colors']>, value: string) {
-  ensureColors()
-  ;(props.theme.colors as Record<string, string>)[key] = value
+function setColor(key: EditableColor, value: string) {
+  theme.value = { ...theme.value, colors: { ...theme.value.colors, [key]: value } }
 }
 
-function clearColor(key: keyof NonNullable<WalletThemeOverrides['colors']>) {
-  if (props.theme.colors) delete (props.theme.colors as Record<string, unknown>)[key]
+function clearColor(key: EditableColor) {
+  const colors = { ...theme.value.colors }
+  delete colors[key]
+  theme.value = { ...theme.value, colors }
 }
 
-function toggleGradient() {
-  ensureColors()
-  if (props.theme.colors!.gradientTo !== undefined) {
-    delete props.theme.colors!.gradientTo
-  } else {
-    props.theme.colors!.gradientTo = resolved.value.accent
-  }
+function setAltText(value: string) {
+  theme.value = { ...theme.value, barcode: { format: 'qr', altText: value || null } }
 }
 
-function setFontKey(v: FontKey) {
-  ensureTypography()
-  props.theme.typography!.fontKey = v
+type BackField = 'website' | 'phone' | 'address' | 'instagram'
+
+function setBack(key: BackField, value: string) {
+  theme.value = { ...theme.value, back: { ...theme.value.back, [key]: value || null } }
 }
 </script>
 
@@ -131,43 +97,24 @@ function setFontKey(v: FontKey) {
     <p class="te-preview-note">Vista previa en tiempo real · La tarjeta real varia por dispositivo</p>
   </div>
 
-  <!-- ── Colores ───────────────────────────────────────────────────────────── -->
-  <div class="te-section">
+  <!-- ── Colores (solo niveles: la wallet los edita en Branding) ─────────────── -->
+  <div v-if="mode === 'tier'" class="te-section te-section--last">
     <button class="te-section-toggle" type="button" @click="toggleSection('colors')">
-      <span class="te-section-title">Colores</span>
+      <span class="te-section-title">Colores del nivel</span>
       <svg class="te-chevron" :class="{ 'te-chevron--open': openSections.has('colors') }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
         <path d="M6 9l6 6 6-6"/>
       </svg>
     </button>
     <Transition name="te-collapse">
       <div v-if="openSections.has('colors')" class="te-section-body">
-        <!-- 2x2 grid: halves vertical space compared to stacking -->
         <div class="te-color-grid">
           <div class="field">
             <label class="field-label">Fondo</label>
             <div class="color-row">
               <input type="color" class="color-swatch" :value="resolved.background" @input="setColor('background', ($event.target as HTMLInputElement).value)" />
               <span class="color-hex">{{ resolved.background }}</span>
-              <button v-if="theme.colors?.background" type="button" class="color-reset" title="Restaurar" @click="clearColor('background')">↩</button>
-              <span v-else class="color-default-tag">default</span>
-            </div>
-          </div>
-          <div class="field">
-            <label class="field-label">Texto principal</label>
-            <div class="color-row">
-              <input type="color" class="color-swatch" :value="resolved.foreground" @input="setColor('foreground', ($event.target as HTMLInputElement).value)" />
-              <span class="color-hex">{{ resolved.foreground }}</span>
-              <button v-if="theme.colors?.foreground" type="button" class="color-reset" title="Restaurar" @click="clearColor('foreground')">↩</button>
-              <span v-else class="color-default-tag">default</span>
-            </div>
-          </div>
-          <div class="field">
-            <label class="field-label">Etiquetas</label>
-            <div class="color-row">
-              <input type="color" class="color-swatch" :value="resolved.label" @input="setColor('label', ($event.target as HTMLInputElement).value)" />
-              <span class="color-hex">{{ resolved.label }}</span>
-              <button v-if="theme.colors?.label" type="button" class="color-reset" title="Restaurar" @click="clearColor('label')">↩</button>
-              <span v-else class="color-default-tag">default</span>
+              <button v-if="theme.colors?.background" type="button" class="color-reset" title="Usar el de la wallet" @click="clearColor('background')">↩</button>
+              <span v-else class="color-default-tag">wallet</span>
             </div>
           </div>
           <div class="field">
@@ -175,191 +122,78 @@ function setFontKey(v: FontKey) {
             <div class="color-row">
               <input type="color" class="color-swatch" :value="resolved.accent" @input="setColor('accent', ($event.target as HTMLInputElement).value)" />
               <span class="color-hex">{{ resolved.accent }}</span>
-              <button v-if="theme.colors?.accent" type="button" class="color-reset" title="Restaurar" @click="clearColor('accent')">↩</button>
-              <span v-else class="color-default-tag">default</span>
+              <button v-if="theme.colors?.accent" type="button" class="color-reset" title="Usar el de la wallet" @click="clearColor('accent')">↩</button>
+              <span v-else class="color-default-tag">wallet</span>
             </div>
           </div>
         </div>
-
-        <!-- Degradado: full width -->
-        <div class="field te-gradient-row">
-          <div class="gradient-toggle-row">
-            <div>
-              <label class="field-label">Degradado de fondo</label>
-              <p class="field-hint" style="margin-top: 2px;">Segundo color en degradado sobre el fondo.</p>
-            </div>
-            <button type="button" class="toggle-switch" :class="{ 'toggle-switch--on': theme.colors?.gradientTo !== undefined }" @click="toggleGradient">
-              <span class="toggle-knob" />
-            </button>
-          </div>
-          <div v-if="theme.colors?.gradientTo !== undefined" class="color-row" style="margin-top: 8px;">
-            <input type="color" class="color-swatch" :value="theme.colors.gradientTo || resolved.accent" @input="setColor('gradientTo', ($event.target as HTMLInputElement).value)" />
-            <span class="color-hex">{{ theme.colors.gradientTo || resolved.accent }}</span>
-          </div>
-        </div>
+        <p class="field-hint">El color del texto se ajusta solo para que siempre sea legible.</p>
       </div>
     </Transition>
   </div>
 
-  <!-- ── Tipografia ────────────────────────────────────────────────────────── -->
-  <div class="te-section">
-    <button class="te-section-toggle" type="button" @click="toggleSection('typography')">
-      <span class="te-section-title">Tipografia</span>
-      <svg class="te-chevron" :class="{ 'te-chevron--open': openSections.has('typography') }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-        <path d="M6 9l6 6 6-6"/>
-      </svg>
-    </button>
-    <Transition name="te-collapse">
-      <div v-if="openSections.has('typography')" class="te-section-body">
-        <div class="field">
-          <label class="field-label">Fuente</label>
-          <div class="pill-group">
-            <button v-for="opt in FONT_OPTIONS" :key="opt.value" type="button" class="pill" :class="{ 'pill--active': resolved.fontKey === opt.value }" :style="{ fontFamily: fontFamilyMap[opt.value] }" @click="setFontKey(opt.value)">
-              {{ opt.label }}
-            </button>
-          </div>
-          <p class="field-hint">
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="vertical-align: middle; margin-right: 3px;"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
-            Aplica a la vista web. Apple Wallet y Google Wallet usan siempre la fuente del sistema.
-          </p>
+  <template v-if="mode === 'wallet'">
+    <!-- ── Codigo QR ───────────────────────────────────────────────────────── -->
+    <div class="te-section">
+      <button class="te-section-toggle" type="button" @click="toggleSection('barcode')">
+        <div class="te-section-title-row">
+          <span class="te-section-title">Codigo QR</span>
+          <span class="te-badge">Opcional</span>
         </div>
-      </div>
-    </Transition>
-  </div>
-
-  <!-- ── Codigo QR ─────────────────────────────────────────────────────────── -->
-  <div class="te-section">
-    <button class="te-section-toggle" type="button" @click="toggleSection('barcode')">
-      <div class="te-section-title-row">
-        <span class="te-section-title">Codigo QR</span>
-        <span class="te-badge">Avanzado</span>
-      </div>
-      <svg class="te-chevron" :class="{ 'te-chevron--open': openSections.has('barcode') }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-        <path d="M6 9l6 6 6-6"/>
-      </svg>
-    </button>
-    <Transition name="te-collapse">
-      <div v-if="openSections.has('barcode')" class="te-section-body">
-        <div class="field">
-          <label class="field-label">Texto alternativo <span class="field-label-hint">(opcional)</span></label>
-          <input type="text" class="field-input" placeholder="Ej. ID del pase" :value="theme.barcode?.altText ?? ''" @input="(ensureBarcode(), props.theme.barcode!.altText = ($event.target as HTMLInputElement).value || null)" />
-          <p class="field-hint">Texto visible debajo del codigo. Vacio = valor por defecto.</p>
-        </div>
-      </div>
-    </Transition>
-  </div>
-
-  <!-- ── Assets visuales ──────────────────────────────────────────────────── -->
-  <div class="te-section">
-    <button class="te-section-toggle" type="button" @click="toggleSection('assets')">
-      <div class="te-section-title-row">
-        <span class="te-section-title">Assets visuales</span>
-        <span class="te-badge">Opcional</span>
-      </div>
-      <svg class="te-chevron" :class="{ 'te-chevron--open': openSections.has('assets') }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-        <path d="M6 9l6 6 6-6"/>
-      </svg>
-    </button>
-    <Transition name="te-collapse">
-      <div v-if="openSections.has('assets')" class="te-section-body">
-        <!-- Logo override -->
-        <div v-if="!hideLogoOverride" class="field">
-          <label class="field-label">Logo <span class="field-label-hint">(sobreescribe el logo de la wallet)</span></label>
-          <input ref="logoFileInput" type="file" accept="image/*" style="display: none;" @change="(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) handleLogoFile(f) }" />
-          <div v-if="theme.assets?.logoUrl && !uploadingLogo" class="image-preview-row">
-            <img :src="theme.assets.logoUrl" alt="Logo" class="image-thumb-square" />
-            <div class="image-preview-info">
-              <p class="image-preview-title">Logo cargado</p>
-              <p class="image-preview-url">{{ theme.assets.logoUrl }}</p>
-            </div>
-            <button type="button" class="btn-change" @click="(ensureAssets(), props.theme.assets!.logoUrl = null)">Cambiar</button>
+        <svg class="te-chevron" :class="{ 'te-chevron--open': openSections.has('barcode') }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M6 9l6 6 6-6"/>
+        </svg>
+      </button>
+      <Transition name="te-collapse">
+        <div v-if="openSections.has('barcode')" class="te-section-body">
+          <div class="field">
+            <label class="field-label">Texto debajo del QR <span class="field-label-hint">(opcional)</span></label>
+            <input type="text" class="field-input" placeholder="Ej. ID del pase" :value="theme.barcode?.altText ?? ''" @input="setAltText(($event.target as HTMLInputElement).value)" />
+            <p class="field-hint">Vacio = valor por defecto.</p>
           </div>
-          <div v-else class="upload-zone" :class="{ 'upload-zone--disabled': uploadingLogo }" @click="logoFileInput?.click()" @dragover.prevent @drop.prevent="(e) => { const f = e.dataTransfer?.files?.[0]; if (f) handleLogoFile(f) }">
-            <div v-if="uploadingLogo" class="upload-state">
-              <svg class="spin" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-faint)" stroke-width="1.8" stroke-linecap="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-              <p class="upload-label">Subiendo...</p>
+        </div>
+      </Transition>
+    </div>
+
+    <!-- ── Datos de contacto (reverso) ─────────────────────────────────────── -->
+    <div class="te-section te-section--last">
+      <button class="te-section-toggle" type="button" @click="toggleSection('back')">
+        <div class="te-section-title-row">
+          <span class="te-section-title">Datos de contacto</span>
+          <span class="te-badge">Opcional</span>
+        </div>
+        <svg class="te-chevron" :class="{ 'te-chevron--open': openSections.has('back') }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M6 9l6 6 6-6"/>
+        </svg>
+      </button>
+      <Transition name="te-collapse">
+        <div v-if="openSections.has('back')" class="te-section-body">
+          <p class="field-hint">Se muestran en el reverso del pase en Apple Wallet y Google Wallet.</p>
+          <div class="te-back-grid">
+            <div class="field">
+              <label class="field-label">Sitio web</label>
+              <input type="url" class="field-input" placeholder="https://tunegocio.com" :value="theme.back?.website ?? ''" @input="setBack('website', ($event.target as HTMLInputElement).value)" />
             </div>
-            <div v-else class="upload-state">
-              <div class="upload-icon-wrap">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+            <div class="field">
+              <label class="field-label">Telefono</label>
+              <input type="tel" class="field-input" placeholder="+52 81 1234 5678" :value="theme.back?.phone ?? ''" @input="setBack('phone', ($event.target as HTMLInputElement).value)" />
+            </div>
+            <div class="field">
+              <label class="field-label">Direccion</label>
+              <input type="text" class="field-input" placeholder="Av. Principal 123, Ciudad" :value="theme.back?.address ?? ''" @input="setBack('address', ($event.target as HTMLInputElement).value)" />
+            </div>
+            <div class="field">
+              <label class="field-label">Instagram</label>
+              <div class="input-prefix-wrap">
+                <span class="input-prefix">@</span>
+                <input type="text" class="field-input has-prefix" placeholder="tunegocio" :value="theme.back?.instagram ?? ''" @input="setBack('instagram', ($event.target as HTMLInputElement).value)" />
               </div>
-              <p class="upload-title">Haz clic o arrastra una imagen</p>
-              <p class="upload-label">PNG, JPG, SVG · Max. 4 MB</p>
-            </div>
-          </div>
-          <p v-if="logoUploadError" class="field-error">{{ logoUploadError }}</p>
-        </div>
-
-        <!-- Strip image -->
-        <div class="field">
-          <label class="field-label">Imagen de franja <span class="field-label-hint">(stripImage · Apple Wallet)</span></label>
-          <input ref="stripFileInput" type="file" accept="image/*" style="display: none;" @change="(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) handleStripFile(f) }" />
-          <div v-if="theme.assets?.stripImageUrl && !uploadingStrip" class="image-preview-row">
-            <img :src="theme.assets.stripImageUrl" alt="Strip" class="image-thumb-strip" />
-            <div class="image-preview-info">
-              <p class="image-preview-title">Imagen cargada</p>
-              <p class="image-preview-url">{{ theme.assets.stripImageUrl }}</p>
-            </div>
-            <button type="button" class="btn-change" @click="(ensureAssets(), props.theme.assets!.stripImageUrl = null)">Cambiar</button>
-          </div>
-          <div v-else class="upload-zone" :class="{ 'upload-zone--disabled': uploadingStrip }" @click="stripFileInput?.click()" @dragover.prevent @drop.prevent="(e) => { const f = e.dataTransfer?.files?.[0]; if (f) handleStripFile(f) }">
-            <div v-if="uploadingStrip" class="upload-state">
-              <svg class="spin" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-faint)" stroke-width="1.8" stroke-linecap="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-              <p class="upload-label">Subiendo...</p>
-            </div>
-            <div v-else class="upload-state">
-              <div class="upload-icon-wrap">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
-              </div>
-              <p class="upload-title">Haz clic o arrastra una imagen</p>
-              <p class="upload-label">PNG, JPG · 1125 x 432 px recomendado</p>
-            </div>
-          </div>
-          <p v-if="stripUploadError" class="field-error">{{ stripUploadError }}</p>
-          <p class="field-hint">Imagen rectangular en la parte superior de la tarjeta (Apple Wallet).</p>
-        </div>
-      </div>
-    </Transition>
-  </div>
-
-  <!-- ── Datos de contacto (reverso) ──────────────────────────────────────── -->
-  <div class="te-section te-section--last">
-    <button class="te-section-toggle" type="button" @click="toggleSection('back')">
-      <div class="te-section-title-row">
-        <span class="te-section-title">Datos de contacto</span>
-        <span class="te-badge">Opcional</span>
-      </div>
-      <svg class="te-chevron" :class="{ 'te-chevron--open': openSections.has('back') }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-        <path d="M6 9l6 6 6-6"/>
-      </svg>
-    </button>
-    <Transition name="te-collapse">
-      <div v-if="openSections.has('back')" class="te-section-body">
-        <p class="field-hint">Se muestran en el reverso del pase en Apple Wallet y Google Wallet.</p>
-        <div class="te-back-grid">
-          <div class="field">
-            <label class="field-label">Sitio web</label>
-            <input type="url" class="field-input" placeholder="https://tunegocio.com" :value="theme.back?.website ?? ''" @input="(ensureBack(), props.theme.back!.website = ($event.target as HTMLInputElement).value || null)" />
-          </div>
-          <div class="field">
-            <label class="field-label">Telefono</label>
-            <input type="tel" class="field-input" placeholder="+52 81 1234 5678" :value="theme.back?.phone ?? ''" @input="(ensureBack(), props.theme.back!.phone = ($event.target as HTMLInputElement).value || null)" />
-          </div>
-          <div class="field">
-            <label class="field-label">Direccion</label>
-            <input type="text" class="field-input" placeholder="Av. Principal 123, Ciudad" :value="theme.back?.address ?? ''" @input="(ensureBack(), props.theme.back!.address = ($event.target as HTMLInputElement).value || null)" />
-          </div>
-          <div class="field">
-            <label class="field-label">Instagram</label>
-            <div class="input-prefix-wrap">
-              <span class="input-prefix">@</span>
-              <input type="text" class="field-input has-prefix" placeholder="tunegocio" :value="theme.back?.instagram ?? ''" @input="(ensureBack(), props.theme.back!.instagram = ($event.target as HTMLInputElement).value || null)" />
             </div>
           </div>
         </div>
-      </div>
-    </Transition>
-  </div>
+      </Transition>
+    </div>
+  </template>
 </template>
 
 <style scoped>
@@ -538,12 +372,6 @@ function setFontKey(v: FontKey) {
 }
 @media (max-width: 420px) { .te-color-grid { grid-template-columns: 1fr; } }
 
-.te-gradient-row {
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
-  margin-top: 4px;
-}
-
 /* ── 2x2 Back-of-card grid ───────────────────────────────────────────────── */
 .te-back-grid {
   display: grid;
@@ -577,8 +405,6 @@ function setFontKey(v: FontKey) {
   margin: 0;
   line-height: 1.5;
 }
-
-.field-error { font-size: 11px; color: var(--danger); }
 
 .field-input {
   width: 100%;
@@ -652,81 +478,6 @@ function setFontKey(v: FontKey) {
   white-space: nowrap;
 }
 
-/* ── Gradient toggle ─────────────────────────────────────────────────────── */
-.gradient-toggle-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.toggle-switch {
-  width: 38px;
-  height: 22px;
-  border-radius: 999px;
-  background: var(--border);
-  border: none;
-  cursor: pointer;
-  position: relative;
-  transition: background 0.18s;
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-.toggle-switch--on { background: var(--primary-text); }
-
-.toggle-knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform 0.18s;
-  display: block;
-}
-.toggle-switch--on .toggle-knob { transform: translateX(16px); }
-
-/* ── Pills ───────────────────────────────────────────────────────────────── */
-.pill-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.pill {
-  padding: 8px 14px;
-  border-radius: 9px;
-  border: 1.5px solid var(--border);
-  background: var(--bg-surface);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-family: inherit;
-  transition: all 0.13s;
-  line-height: 1;
-}
-.pill:hover { border-color: var(--text-faint); background: var(--bg-page); }
-.pill--active {
-  border-color: var(--primary-text);
-  background: var(--primary-light);
-  color: var(--primary-text);
-}
-
-.pill--with-hint {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 8px 12px;
-  flex: 1;
-  min-width: 80px;
-}
-
-.pill-label    { font-size: 12px; font-weight: 700; }
-.pill-sublabel { font-size: 10px; font-weight: 500; opacity: 0.65; }
-
 /* ── Input with prefix ───────────────────────────────────────────────────── */
 .input-prefix-wrap { position: relative; }
 
@@ -742,109 +493,4 @@ function setFontKey(v: FontKey) {
 }
 
 .field-input.has-prefix { padding-left: 26px; }
-
-/* ── Image upload / preview ──────────────────────────────────────────────── */
-.image-preview-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  border: 1.5px solid var(--border);
-  background: var(--bg-surface);
-}
-
-.image-thumb-square {
-  width: 44px;
-  height: 44px;
-  border-radius: 7px;
-  object-fit: contain;
-  background: var(--bg-field);
-  padding: 3px;
-  flex-shrink: 0;
-  border: 1px solid var(--border);
-}
-
-.image-thumb-strip {
-  width: 72px;
-  height: 28px;
-  border-radius: 5px;
-  object-fit: cover;
-  background: var(--bg-field);
-  flex-shrink: 0;
-  border: 1px solid var(--border);
-}
-
-.image-preview-info {
-  flex: 1;
-  min-width: 0;
-}
-.image-preview-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-ink);
-  margin: 0 0 2px;
-}
-.image-preview-url {
-  font-size: 11px;
-  color: var(--text-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin: 0;
-}
-
-.btn-change {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-  background: var(--bg-field);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 5px 10px;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  font-family: inherit;
-  transition: background 0.12s;
-}
-.btn-change:hover { background: var(--bg-subtle); }
-
-.upload-zone {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 22px 16px;
-  border-radius: 9px;
-  border: 1.5px dashed var(--border);
-  background: var(--bg-field);
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-}
-.upload-zone:hover     { border-color: var(--amber); background: var(--amber-bg); }
-.upload-zone--disabled { pointer-events: none; opacity: 0.6; }
-
-.upload-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-}
-
-.upload-icon-wrap {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: var(--bg-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 2px;
-}
-
-.upload-title { font-size: 12px; font-weight: 600; color: var(--text-medium); margin: 0; }
-.upload-label { font-size: 10.5px; color: var(--text-faint); margin: 0; }
-
-@keyframes spin { to { transform: rotate(360deg); } }
-.spin { animation: spin 0.8s linear infinite; }
 </style>

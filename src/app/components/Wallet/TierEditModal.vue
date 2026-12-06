@@ -4,6 +4,7 @@ import { useTierStore } from '@/app/stores/tier/TierStore'
 import { parseApiError } from '@/app/composables/useApiError'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
 import ThemeEditor from '@/app/components/Wallet/ThemeEditor.vue'
+import { sanitizeTierTheme } from '@/application/wallet/utils/walletDesign'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
 import type { WalletTier } from '@/domain/wallet/entities/WalletTier'
 import type { WalletRules } from '@/domain/wallet/entities/WalletRules'
@@ -40,7 +41,7 @@ function buildForm(): TierForm {
       name:      props.tier.name,
       threshold: props.tier.unlockRule.threshold,
       rules:     JSON.parse(JSON.stringify(props.tier.rules)) as WalletRules,
-      theme:     JSON.parse(JSON.stringify(props.tier.config ?? {})) as WalletThemeOverrides,
+      theme:     sanitizeTierTheme(props.tier.config) ?? {},
     }
   }
   return {
@@ -71,12 +72,6 @@ const themeBase = computed(() => ({
 const previewBg = computed(() =>
   form.theme.colors?.background ?? props.wallet.primaryColor,
 )
-const previewGradient = computed(() => {
-  const to = form.theme.colors?.gradientTo
-  return to
-    ? `linear-gradient(135deg, ${previewBg.value}, ${to})`
-    : `linear-gradient(135deg, ${previewBg.value}, ${props.wallet.accentColor})`
-})
 
 watch(
   () => props.modelValue,
@@ -103,15 +98,15 @@ async function save() {
   saving.value     = true
   apiError.value   = ''
   apiSuccess.value = false
-  const hasTheme    = Object.keys(form.theme).length > 0
-  const themePayload = hasTheme ? form.theme : undefined
+  // Solo Fondo/Acento; `null` = el nivel hereda el diseño de la wallet (y limpia overrides antiguos).
+  const config = sanitizeTierTheme(form.theme)
   try {
     let saved: WalletTier
     if (props.tier) {
       saved = await tierStore.updateTier(props.wallet.id, props.tier.id, {
         name:       form.name.trim(),
         rules:      form.rules,
-        ...(hasTheme ? { config: themePayload } : {}),
+        config,
         unlockRule: { type: 'cycles_completed', threshold: form.threshold },
       })
     } else {
@@ -119,7 +114,7 @@ async function save() {
         level:      props.nextLevel,
         name:       form.name.trim(),
         rules:      form.rules,
-        ...(hasTheme ? { config: themePayload } : {}),
+        ...(config ? { config } : {}),
         unlockRule: { type: 'cycles_completed', threshold: form.threshold },
       })
     }
@@ -207,7 +202,7 @@ const NAV_ITEMS: { id: Tab; label: string; iconPath: string }[] = [
                 <!-- Mini level preview card -->
                 <div class="tem-preview-wrap">
                   <p class="tem-preview-label">Vista del nivel</p>
-                  <div class="tem-preview-card" :style="{ background: previewGradient }">
+                  <div class="tem-preview-card" :style="{ background: previewBg }">
                     <div class="tem-preview-top">
                       <img
                         v-if="wallet.logoUrl"
@@ -317,9 +312,9 @@ const NAV_ITEMS: { id: Tab; label: string; iconPath: string }[] = [
                 <template v-else-if="activeTab === 'design'">
                   <div class="tab-header">
                     <p class="tab-title">Diseno del nivel {{ nextLevel }}</p>
-                    <p class="tab-desc">Opcional. Los campos vacios heredan el diseno base de la wallet.</p>
+                    <p class="tab-desc">Opcional. Si no eliges colores, el nivel usa los de la wallet.</p>
                   </div>
-                  <ThemeEditor :theme="form.theme" :base="themeBase" />
+                  <ThemeEditor v-model:theme="form.theme" :base="themeBase" mode="tier" />
                 </template>
 
                 </div><!-- /tem-inner -->

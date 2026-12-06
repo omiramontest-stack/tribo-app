@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { reactive, ref, computed, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useWalletStore } from '@/app/stores/wallet/WalletStore'
+import { useToast } from '@/app/composables/useToast'
+import { parseApiError } from '@/app/composables/useApiError'
+import { sanitizeWalletTheme } from '@/application/wallet/utils/walletDesign'
 import { walletTypeConfig, findWalletTypeConfig } from '@/app/config/walletTypeConfig'
 import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
@@ -21,16 +25,21 @@ import type { Pass } from '@/domain/pass/entities/Pass'
 const props = defineProps<{ modelValue: boolean }>()
 const emit  = defineEmits<{ 'update:modelValue': [v: boolean] }>()
 
+const router      = useRouter()
 const walletStore = useWalletStore()
+const toast       = useToast()
 
 const step               = ref(1)
 const loading            = ref(false)
+const submitError        = ref('')
 const fileInput          = ref<HTMLInputElement | null>(null)
 const showOptionalFields = ref(false)
 
 const { uploading: uploadingLogo, error: uploadError, upload: uploadImage } = useImgbbUpload()
 
-function freshForm(): CreateWalletDto {
+type CreateWalletForm = Omit<CreateWalletDto, 'theme'> & { theme: WalletThemeOverrides }
+
+function freshForm(): CreateWalletForm {
   return {
     type:          'stamps',
     businessName:  '',
@@ -39,14 +48,12 @@ function freshForm(): CreateWalletDto {
     accentColor:   '#F5A623',
     description:   '',
     businessRules: '',
-    theme:         {} as WalletThemeOverrides,
+    theme:         sanitizeWalletTheme(null),
     rules:         findWalletTypeConfig('stamps').defaultRules(),
   }
 }
 
-const form = reactive<CreateWalletDto>(freshForm())
-
-const formTheme = computed<WalletThemeOverrides>(() => (form.theme as WalletThemeOverrides) ?? {})
+const form = reactive<CreateWalletForm>(freshForm())
 
 const themeBase = computed(() => ({
   primaryColor: form.primaryColor,
@@ -68,15 +75,13 @@ watch(
       Object.assign(form, freshForm())
       step.value               = 1
       showOptionalFields.value = false
+      submitError.value        = ''
     }
   },
 )
 
 const selectedWt = computed(() => findWalletTypeConfig(form.type))
 
-const previewGradient = computed(() =>
-  `linear-gradient(135deg, ${form.primaryColor}, ${form.accentColor})`,
-)
 
 const previewPass: Pass = {
   id: 'preview', walletId: 'preview', token: 'preview',
@@ -121,6 +126,7 @@ function handleBack() {
   else close()
 }
 
+/** Cierre por el usuario: bloqueado mientras se crea la wallet. */
 function close() {
   if (loading.value) return
   emit('update:modelValue', false)
@@ -139,19 +145,33 @@ function onDrop(e: DragEvent) {
   if (file) handleLogoFile(file)
 }
 
+/**
+ * Crea la wallet una sola vez. Antes `close()` se llamaba con `loading` aún en true,
+ * el modal no se cerraba y un segundo clic creaba una wallet duplicada.
+ */
 async function handleSubmit() {
+  if (loading.value) return
+  loading.value     = true
+  submitError.value = ''
+
+  let walletId: string
   try {
-    loading.value = true
-    const theme = form.theme as WalletThemeOverrides | undefined
-    await walletStore.createWallet({
+    const wallet = await walletStore.createWallet({
       ...form,
       businessRules: form.businessRules?.trim() || null,
-      theme: theme && Object.keys(theme).length > 0 ? theme : null,
+      theme: sanitizeWalletTheme(form.theme),
     })
-    close()
+    walletId = wallet.id
+  } catch (e) {
+    submitError.value = parseApiError(e)
+    return
   } finally {
     loading.value = false
   }
+
+  emit('update:modelValue', false)
+  toast.show('Wallet creada.', 'success')
+  router.push({ name: 'WalletDetail', params: { id: walletId } })
 }
 </script>
 
@@ -215,7 +235,7 @@ async function handleSubmit() {
                 <Transition name="preview-in">
                   <div v-if="step >= 2" class="wcm-preview">
                     <p class="wcm-preview-label">Vista previa</p>
-                    <div class="wcm-preview-card" :style="{ background: previewGradient }">
+                    <div class="wcm-preview-card" :style="{ background: form.primaryColor }">
                       <div class="wcm-preview-top">
                         <img v-if="form.logoUrl" :src="form.logoUrl" class="wcm-preview-logo" alt="" />
                         <span class="wcm-preview-biz">{{ form.businessName || 'Tu negocio' }}</span>
@@ -321,7 +341,7 @@ async function handleSubmit() {
                       </div>
 
                       <div class="field">
-                        <label class="field-label">Color principal</label>
+                        <label class="field-label">Fondo</label>
                         <div class="color-row">
                           <input v-model="form.primaryColor" type="color" class="color-swatch" />
                           <span class="color-hex">{{ form.primaryColor }}</span>
@@ -329,7 +349,7 @@ async function handleSubmit() {
                         </div>
                       </div>
                       <div class="field">
-                        <label class="field-label">Color acento</label>
+                        <label class="field-label">Acento</label>
                         <div class="color-row">
                           <input v-model="form.accentColor" type="color" class="color-swatch" />
                           <span class="color-hex">{{ form.accentColor }}</span>
@@ -362,7 +382,7 @@ async function handleSubmit() {
                     </div>
 
                     <div class="color-strip">
-                      <div class="strip-fill" :style="{ background: previewGradient }" />
+                      <div class="strip-fill" :style="{ background: form.primaryColor }" />
                       <div class="strip-row">
                         <span class="strip-dot" :style="{ background: form.primaryColor }" />
                         <span class="strip-lbl">Vista previa de colores</span>
@@ -378,13 +398,13 @@ async function handleSubmit() {
                     <div class="tab-header-row">
                       <div>
                         <p class="tab-title">Personaliza el diseño</p>
-                        <p class="tab-desc">Colores, tipografia, codigo de barras y contacto del pase.</p>
+                        <p class="tab-desc">Texto del codigo QR y datos de contacto del reverso del pase.</p>
                       </div>
                       <span class="badge-opt">Opcional</span>
                     </div>
                     <p class="skip-hint">Puedes omitirlo y ajustarlo desde la configuracion del wallet.</p>
                   </div>
-                  <ThemeEditor :theme="formTheme" :base="themeBase" :hide-logo-override="true" />
+                  <ThemeEditor v-model:theme="form.theme" :base="themeBase" mode="wallet" />
                 </template>
 
                 <!-- Step 4: Reglas -->
@@ -452,6 +472,7 @@ async function handleSubmit() {
             </div>
 
             <!-- ── Footer ────────────────────────────────────────────── -->
+            <p v-if="submitError" class="wcm-submit-error" role="alert">{{ submitError }}</p>
             <div class="wcm-footer">
               <button class="btn-cancel" :disabled="loading" @click="handleBack">
                 <svg v-if="step > 1" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -752,6 +773,15 @@ async function handleSubmit() {
 .accent       { opacity: 0.75; }
 
 /* Color strip */
+.wcm-submit-error {
+  margin: 0;
+  padding: 10px 24px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-top: 1px solid var(--border);
+}
 .color-strip   { margin: 16px -20px -20px; overflow: hidden; }
 .strip-fill    { height: 6px; }
 .strip-row     { display: flex; align-items: center; gap: 8px; padding: 8px 20px; background: var(--bg-field); border-top: 1px solid var(--border); }
