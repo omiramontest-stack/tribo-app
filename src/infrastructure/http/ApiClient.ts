@@ -126,23 +126,6 @@ class ApiClient {
     return this.request<T>(path, { headers })
   }
 
-  /**
-   * Descarga un archivo (CSV, PDF…) con la sesión del usuario. Reintenta una vez tras
-   * refrescar el token, igual que `request`, y lanza `ApiError` si la API responde error.
-   */
-  async download(path: string, isRetry = false): Promise<Response> {
-    const res = await fetch(`${this.baseUrl}${path}`, {
-      credentials: 'include',
-      headers: {
-        'X-Request-ID': crypto.randomUUID(),
-        ...(this._accessToken ? { Authorization: `Bearer ${this._accessToken}` } : {}),
-      },
-    })
-    if (res.status === 401 && !isRetry && await this._tryRefresh()) return this.download(path, true)
-    if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null))
-    return res
-  }
-
   post<T>(path: string, body?: unknown, headers?: Record<string, string>) {
     return this.request<T>(path, {
       method: 'POST',

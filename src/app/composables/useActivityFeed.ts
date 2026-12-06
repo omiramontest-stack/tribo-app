@@ -7,15 +7,12 @@ import { typesForGroups, type ActivityFilterGroupId } from '@/app/config/activit
 import { MS_PER_SECOND } from '@/application/common/time'
 import type UseCase from '@/application/common/useCase/UseCase'
 import type { ActivityQuery } from '@/domain/analytics/repository/ActivityRepository'
-import type { ActivityExport, ActivityFilters, ActivityItem, ActivityPage } from '@/domain/analytics/entities/ActivityItem'
-import type { ExportActivityDto } from '@/application/analytics/useCase/ExportActivityUseCase'
+import type { ActivityFilters, ActivityItem, ActivityPage } from '@/domain/analytics/entities/ActivityItem'
 
 /** Cada cuánto se buscan eventos nuevos mientras el feed está visible. */
 const NEW_EVENTS_POLL_MS = 30 * MS_PER_SECOND
 /** Espera tras teclear en la búsqueda antes de consultar. */
 const SEARCH_DEBOUNCE_MS = 350
-/** Margen para que el navegador inicie la descarga antes de liberar el blob. */
-const OBJECT_URL_REVOKE_DELAY_MS = MS_PER_SECOND
 
 export interface ActivityFeedOptions {
   pageSize: number
@@ -31,19 +28,17 @@ export interface ActivityFilterState {
 
 /**
  * Estado del historial de actividad: paginación por cursor (scroll infinito), filtros,
- * aviso de eventos nuevos y exportación CSV. Las respuestas de consultas viejas se
+ * y aviso de eventos nuevos. Las respuestas de consultas viejas se
  * descartan (contador de generación) para que un filtro rápido no muestre datos mezclados.
  */
 export function useActivityFeed({ pageSize, active }: ActivityFeedOptions) {
   const orgStore = useOrganizationStore()
   const listUseCase = container.get<UseCase<ActivityQuery, ActivityPage>>(analyticsTypes.listActivityUseCase)
-  const exportUseCase = container.get<UseCase<ExportActivityDto, ActivityExport>>(analyticsTypes.exportActivityUseCase)
 
   const items = ref<ActivityItem[]>([])
   const nextCursor = ref<string | null>(null)
   const loading = ref(false)
   const loadingMore = ref(false)
-  const exporting = ref(false)
   const error = ref('')
   /** Eventos nuevos desde la última carga; `pageSize` o más se muestra como "N+". */
   const newCount = ref(0)
@@ -124,19 +119,6 @@ export function useActivityFeed({ pageSize, active }: ActivityFeedOptions) {
     }
   }
 
-  async function exportCsv(): Promise<{ truncated: boolean } | null> {
-    const organizationId = orgStore.activeOrgId
-    if (!organizationId || exporting.value) return null
-    exporting.value = true
-    try {
-      const result = await exportUseCase.run({ organizationId, filters: currentFilters() })
-      saveFile(result.file, result.filename)
-      return { truncated: result.truncated }
-    } finally {
-      exporting.value = false
-    }
-  }
-
   function resetFilters() {
     filters.groups = []
     filters.walletId = ''
@@ -174,17 +156,8 @@ export function useActivityFeed({ pageSize, active }: ActivityFeedOptions) {
   })
 
   return {
-    items, loading, loadingMore, exporting, error, newCount, filters,
+    items, loading, loadingMore, error, newCount, filters,
     hasMore, hasActiveFilters,
-    reload, loadMore, exportCsv, resetFilters,
+    reload, loadMore, resetFilters,
   }
-}
-
-function saveFile(file: Blob, filename: string) {
-  const url = URL.createObjectURL(file)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_REVOKE_DELAY_MS)
 }

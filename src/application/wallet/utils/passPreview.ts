@@ -26,7 +26,7 @@ export interface PreviewStamps {
 
 /** Datos de ejemplo del cliente y del progreso que muestra la vista previa. */
 export const PREVIEW_SAMPLE = {
-  customerName: 'María Serna',
+  customerName: 'Oscar Raygoza',
   /** Fracción de sellos/puntos "ganados" para que se vean ambos estados. */
   progressRatio: 0.25,
   memberSince: 'ene 2026',
