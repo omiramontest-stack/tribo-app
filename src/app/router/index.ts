@@ -19,6 +19,12 @@ const routes: RouteRecordRaw[] = [
     component: AdminLayout,
     children: adminRoutes,
   },
+  {
+    path: '/support',
+    name: 'Support',
+    component: () => import('@/app/views/support/SupportView.vue'),
+    meta: { requiresAuth: true, requiresStaff: true },
+  },
   ...publicRoutes,
   {
     path: '/:pathMatch(.*)*',

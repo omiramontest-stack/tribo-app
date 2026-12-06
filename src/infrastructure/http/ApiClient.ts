@@ -19,6 +19,10 @@ class ApiClient {
   private _accessToken: string | null = null
   onNoOrgContext?: () => void
   onPlanError?: (code: PlanGateCode, message: string) => void
+  /** La sesión de soporte expiró o terminó (la API ya borró la cookie). */
+  onSupportSessionExpired?: () => void
+  /** La API bloqueó una acción por estar en modo soporte. */
+  onSupportBlocked?: (code: string) => void
 
   constructor() {
     this.baseUrl = import.meta.env.VITE_API_URL ?? 'https://api.tribowallet.me'
@@ -59,6 +63,11 @@ class ApiClient {
     })
 
     if (res.status === 401 && !isRetry) {
+      const data401 = await res.clone().json().catch(() => null)
+      if ((data401 as { error?: string })?.error === 'SUPPORT_SESSION_EXPIRED') {
+        this.onSupportSessionExpired?.()
+        throw new ApiError(401, data401)
+      }
       const refreshed = await this._tryRefresh()
       if (refreshed) return this.request<T>(path, init, true)
       throw new ApiError(401, { error: 'UNAUTHORIZED' })
@@ -79,6 +88,10 @@ class ApiClient {
       const errorCode = (data as { error?: string })?.error ?? ''
       if (errorCode.includes('switch-org')) {
         this.onNoOrgContext?.()
+        throw new ApiError(403, data)
+      }
+      if (errorCode.startsWith('SUPPORT_')) {
+        this.onSupportBlocked?.(errorCode)
         throw new ApiError(403, data)
       }
       if (PLAN_GATE_CODES.has(errorCode)) {

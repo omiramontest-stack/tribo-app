@@ -7,6 +7,7 @@ import { useOrganizationStore } from '@/app/stores/organization/OrganizationStor
 import { useWhatsAppStore } from '@/app/stores/whatsapp/WhatsAppStore'
 import { useToast } from '@/app/composables/useToast'
 import WhatsAppQR from '@/app/components/Admin/WhatsAppQR.vue'
+import SupportAccessPanel from '@/app/components/Admin/SupportAccessPanel.vue'
 import type { MemberRole } from '@/domain/organization/entities/OrganizationMember'
 
 const router        = useRouter()
@@ -20,7 +21,7 @@ const { activeOrgId, activeOrg, members } = storeToRefs(orgStore)
 const { status: waStatus, phone: waPhone, qr: waQr } = storeToRefs(whatsappStore)
 
 // ── Tab navigation ────────────────────────────────────────────────────────────
-type Tab = 'account' | 'organization' | 'members' | 'whatsapp' | 'billing'
+type Tab = 'account' | 'organization' | 'members' | 'whatsapp' | 'support' | 'billing'
 const activeTab = ref<Tab>('account')
 
 onMounted(() => {
@@ -37,6 +38,7 @@ const tabs = computed(() => [
   ...(isOwnerOrAdmin.value ? [{ id: 'organization' as Tab, label: 'Organización' }] : []),
   { id: 'members'      as Tab, label: 'Miembros' },
   { id: 'whatsapp'     as Tab, label: 'WhatsApp' },
+  { id: 'support'      as Tab, label: 'Soporte Tribo' },
   { id: 'billing'      as Tab, label: 'Facturación' },
 ])
 
@@ -46,6 +48,7 @@ const tabIconPaths: Record<string, string> = {
   members:      '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/>',
   whatsapp:     '<path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/>',
   billing:      '<rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/>',
+  support:      '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
 }
 
 function selectTab(tab: Tab) {
@@ -542,7 +545,7 @@ function getInitials(email = ''): string {
             </div>
             <p v-if="orgError" class="field__error">{{ orgError }}</p>
             <div>
-              <button class="btn-primary" :disabled="orgLoading" @click="handleSaveOrg">
+              <button class="btn-primary" :disabled="orgLoading" v-write @click="handleSaveOrg">
                 {{ orgLoading ? 'Guardando…' : 'Guardar cambios' }}
               </button>
             </div>
@@ -559,7 +562,7 @@ function getInitials(email = ''): string {
             <h2 class="members-head__title">Equipo</h2>
             <p v-if="activeOrg" class="members-head__sub">{{ activeOrg.name }}</p>
           </div>
-          <button class="btn-primary" @click="showInviteForm = !showInviteForm">
+          <button class="btn-primary" v-write @click="showInviteForm = !showInviteForm">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
               <path d="M12 5v14M5 12h14"/>
             </svg>
@@ -583,7 +586,7 @@ function getInitials(email = ''): string {
                 <option value="staff">Staff</option>
                 <option value="admin">Admin</option>
               </select>
-              <button class="btn-orange" :disabled="inviteLoading" @click="handleInvite">
+              <button class="btn-orange" :disabled="inviteLoading" v-write @click="handleInvite">
                 {{ inviteLoading ? '…' : 'Enviar invitación' }}
               </button>
             </div>
@@ -669,7 +672,7 @@ function getInitials(email = ''): string {
                   v-if="canRemoveMember(member.id, member.role)"
                   class="action-btn action-btn--danger"
                   title="Eliminar miembro"
-                  @click="confirmRemoveId = member.id"
+                  v-write @click="confirmRemoveId = member.id"
                 >
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                     <polyline points="3 6 5 6 21 6"/>
@@ -690,6 +693,11 @@ function getInitials(email = ''): string {
             <p>No hay miembros aún.</p>
           </div>
         </div>
+      </div>
+
+      <!-- ═══════════════════════════════ SOPORTE TRIBO ══════════════════════════ -->
+      <div v-if="activeTab === 'support'" class="tab-pane">
+        <SupportAccessPanel :organization-id="activeOrgId" />
       </div>
 
       <!-- ═══════════════════════════════ WHATSAPP ═══════════════════════════════ -->
@@ -867,7 +875,7 @@ function getInitials(email = ''): string {
               }}</p>
             </div>
             <div>
-              <button class="btn-primary" :disabled="waTemplateLoading" @click="handleSaveWaTemplate">
+              <button class="btn-primary" :disabled="waTemplateLoading" v-write @click="handleSaveWaTemplate">
                 {{ waTemplateLoading ? 'Guardando…' : 'Guardar mensaje' }}
               </button>
             </div>
@@ -899,7 +907,7 @@ function getInitials(email = ''): string {
             </p>
             <div class="modal-box__actions">
               <button class="btn-secondary" :disabled="removeLoading" @click="confirmRemoveId = null">Cancelar</button>
-              <button class="btn-danger"    :disabled="removeLoading" @click="handleRemoveMember">
+              <button class="btn-danger"    :disabled="removeLoading" v-write @click="handleRemoveMember">
                 {{ removeLoading ? 'Eliminando…' : 'Sí, eliminar' }}
               </button>
             </div>

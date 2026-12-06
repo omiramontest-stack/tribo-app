@@ -19,6 +19,8 @@ import { usePlanGate } from '@/app/composables/usePlanGate'
 import { useToast } from '@/app/composables/useToast'
 import { useBillingStore } from '@/app/stores/billing/BillingStore'
 import { useWhatsAppStore } from '@/app/stores/whatsapp/WhatsAppStore'
+import { useSupportStore } from '@/app/stores/support/SupportStore'
+import SupportModeBanner from '@/app/components/Admin/SupportModeBanner.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -26,6 +28,7 @@ const authStore = useAuthStore()
 const orgStore = useOrganizationStore()
 const billingStore = useBillingStore()
 const whatsappStore = useWhatsAppStore()
+const supportStore = useSupportStore()
 const moreOpen = ref(false)
 const planGate = usePlanGate()
 const toast = useToast()
@@ -64,13 +67,34 @@ apiClient.onPlanError = (code, message) => {
   planGate.trigger(code, message)
 }
 
+const SUPPORT_BLOCKED_MESSAGES: Record<string, string> = {
+  SUPPORT_READ_ONLY: 'Modo soporte: sesión de solo lectura.',
+  SUPPORT_FORBIDDEN_ACTION: 'Modo soporte: esta acción no está permitida.',
+  SUPPORT_ORG_SCOPE: 'Modo soporte: solo puedes ver la organización de esta sesión.',
+}
+
+apiClient.onSupportBlocked = (code) => {
+  toast.show(SUPPORT_BLOCKED_MESSAGES[code] ?? 'Acción no permitida en modo soporte.', 'error')
+}
+
+apiClient.onSupportSessionExpired = () => {
+  // Recarga completa: vuelve a la identidad del empleado sin datos del cliente en memoria.
+  window.location.assign(router.resolve({ name: 'Support' }).href)
+}
+
 async function handleLogout() {
+  // En modo soporte el botón sale de la sesión de soporte, no de la cuenta del empleado.
+  if (supportStore.isActive) {
+    try { await supportStore.end() } finally {
+      window.location.assign(router.resolve({ name: 'Support' }).href)
+    }
+    return
+  }
   await authStore.logout()
   router.push({ name: 'Login' })
 }
 
-
-const navGroups = [
+const baseNavGroups = [
   {
     label: 'Workspace',
     links: [
@@ -96,6 +120,12 @@ const navGroups = [
   },
 ]
 
+const navGroups = computed(() =>
+  supportStore.isStaff && !supportStore.isActive
+    ? [...baseNavGroups, { label: 'Tribo', links: [{ id: 'support', label: 'Soporte', to: '/support', icon: 'support' }] }]
+    : baseNavGroups,
+)
+
 // Primary bottom-tab items (mobile)
 const bottomTabs = [
   { id: 'dashboard', label: 'Inicio',    to: '/admin/dashboard', icon: 'home',   center: false },
@@ -106,15 +136,21 @@ const bottomTabs = [
 ]
 
 // Secondary items in the "Más" sheet
-const moreLinks = [
+const baseMoreLinks = [
   { id: 'team',      label: 'Equipo',      to: '/admin/team',      icon: 'users'    },
   { id: 'campaigns', label: 'Campañas',    to: '/admin/campaigns', icon: 'flash'    },
   { id: 'billing',   label: 'Facturación', to: '/admin/billing',   icon: 'billing'  },
   { id: 'settings',  label: 'Ajustes',     to: '/admin/settings',  icon: 'settings' },
 ]
 
+const moreLinks = computed(() =>
+  supportStore.isStaff && !supportStore.isActive
+    ? [...baseMoreLinks, { id: 'support', label: 'Soporte', to: '/support', icon: 'support' }]
+    : baseMoreLinks,
+)
+
 const moreActive = computed(() =>
-  moreOpen.value || moreLinks.some(l => route.path.startsWith(l.to))
+  moreOpen.value || moreLinks.value.some(l => route.path.startsWith(l.to))
 )
 
 function navigateMore(to: string) {
@@ -161,6 +197,7 @@ const iconPaths: Record<string, string> = {
   chevronDown: '<path d="M6 9l6 6 6-6"/>',
   close:       '<path d="M18 6L6 18M6 6l12 12"/>',
   arrowRight:  '<path d="M5 12h14M12 5l7 7-7 7"/>',
+  support:     '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="M4.93 4.93l4.24 4.24M14.83 14.83l4.24 4.24M14.83 9.17l4.24-4.24M4.93 19.07l4.24-4.24"/>',
 }
 </script>
 
@@ -224,7 +261,7 @@ const iconPaths: Record<string, string> = {
         </span>
       </div>
 
-      <OrgSwitcher :dark="false" />
+      <OrgSwitcher v-if="!supportStore.isActive" :dark="false" />
 
       <nav style="flex: 1; display: flex; flex-direction: column; gap: 14px;">
         <div v-for="group in navGroups" :key="group.label" style="display: flex; flex-direction: column; gap: 2px;">
@@ -299,6 +336,8 @@ const iconPaths: Record<string, string> = {
 
     <!-- ── Main area ── -->
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+
+      <SupportModeBanner />
 
       <!-- Top bar -->
       <header class="layout-header admin-header flex items-center gap-4 shrink-0">
@@ -610,7 +649,7 @@ const iconPaths: Record<string, string> = {
           </div>
 
           <!-- Org switcher -->
-          <div style="padding: 8px 16px 14px; border-bottom: 1px solid var(--on-primary-border); flex-shrink: 0;">
+          <div v-if="!supportStore.isActive" style="padding: 8px 16px 14px; border-bottom: 1px solid var(--on-primary-border); flex-shrink: 0;">
             <OrgSwitcher :dark="true" />
           </div>
 

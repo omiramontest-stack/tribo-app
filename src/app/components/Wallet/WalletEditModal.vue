@@ -374,7 +374,7 @@ function close() {
           <button
             class="btn-save"
             :disabled="saving || !form.businessName.trim()"
-            @click="save"
+            v-write @click="save"
           >
             <svg v-if="saving" class="spin" width="13" height="13" viewBox="0 0 24 24"
                  fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">

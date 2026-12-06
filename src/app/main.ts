@@ -10,12 +10,14 @@ import router from './router'
 import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
 import { apiClient } from '@/infrastructure/http/ApiClient'
+import { vWrite } from '@/app/directives/vWrite'
 
 const pinia = createPinia()
 const app = createApp(App)
 const head = createHead()
 
 app.use(pinia)
+app.directive('write', vWrite)
 
 const authStore = useAuthStore()
 

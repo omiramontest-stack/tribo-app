@@ -10,6 +10,7 @@ import type UseCase from '@/application/common/useCase/UseCase'
 import type { LoginDto } from '@/application/auth/useCase/LoginUseCase'
 import type { RegisterDto } from '@/domain/auth/repository/AuthRepository'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
+import { useSupportStore } from '@/app/stores/support/SupportStore'
 
 export const useAuthStore = defineStore('AuthStore', () => {
   const exchangeGoogleSessionUseCase = container.get<UseCase<string, Admin>>(authTypes.exchangeGoogleSessionUseCase)
@@ -55,9 +56,15 @@ export const useAuthStore = defineStore('AuthStore', () => {
   }
 
   async function logout() {
+    // En modo soporte, /auth/logout actuaría sobre el cliente: primero se sale de la sesión de soporte.
+    const supportStore = useSupportStore()
+    if (supportStore.isActive) {
+      try { await supportStore.end() } catch { /* the API clears the cookie on its side */ }
+    }
     try { await logoutUseCase.run() } catch { /* clear local state regardless */ }
     state._admin = null
     useOrganizationStore().reset()
+    supportStore.reset()
   }
 
   async function verifyEmail(token: string) {

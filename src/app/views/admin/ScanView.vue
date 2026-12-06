@@ -547,7 +547,7 @@ startScanner()
               <p class="completed-title">🎁 Premio listo</p>
               <p class="completed-reward">{{ (passResult.wallet.rules as StampsRules).reward }}</p>
             </div>
-            <button class="btn-action-claim" :disabled="loading" @click="openRenewModal()">
+            <button class="btn-action-claim" :disabled="loading" v-write @click="openRenewModal()">
               {{ loading ? 'Procesando…' : 'Reclamar premio' }}
             </button>
           </div>
@@ -571,7 +571,7 @@ startScanner()
               <p class="completed-title">🎁 Premio listo</p>
               <p class="completed-reward">{{ (passResult.wallet.rules as PointsRules).reward }}</p>
             </div>
-            <button class="btn-action-claim" :disabled="loading" @click="openRenewModal()">
+            <button class="btn-action-claim" :disabled="loading" v-write @click="openRenewModal()">
               {{ loading ? 'Procesando…' : 'Canjear recompensa' }}
             </button>
           </div>
@@ -596,7 +596,7 @@ startScanner()
           v-else-if="passResult.pass.data.type === 'membership'"
           class="btn-action-primary"
           :disabled="loading"
-          @click="applyAction('renew_membership')"
+          v-write @click="applyAction('renew_membership')"
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M20 6L9 17l-5-5"/>
@@ -633,7 +633,7 @@ startScanner()
               <p class="completed-title">Paquete agotado</p>
               <p class="completed-reward">{{ (passResult.wallet.rules as BundleRules).label }}</p>
             </div>
-            <button class="btn-action-claim" :disabled="loading" @click="openRenewModal()">
+            <button class="btn-action-claim" :disabled="loading" v-write @click="openRenewModal()">
               {{ loading ? 'Procesando…' : 'Recargar paquete' }}
             </button>
           </div>
@@ -855,7 +855,7 @@ startScanner()
               <button
                 class="modal-btn-confirm"
                 :disabled="loading"
-                @click="submitGiftcard"
+                v-write @click="submitGiftcard"
               >
                 {{ loading ? 'Procesando…' : 'Confirmar' }}
               </button>
@@ -926,7 +926,7 @@ startScanner()
 
             <div class="modal-actions">
               <button class="modal-btn-cancel" @click="showCashbackModal = false">Cancelar</button>
-              <button class="modal-btn-confirm" :disabled="loading" @click="submitCashback">
+              <button class="modal-btn-confirm" :disabled="loading" v-write @click="submitCashback">
                 {{ loading ? 'Procesando…' : 'Confirmar' }}
               </button>
             </div>

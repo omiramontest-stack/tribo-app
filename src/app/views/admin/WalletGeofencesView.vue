@@ -37,7 +37,7 @@
             :class="{ 'btn-add--disabled': atLimit }"
             :disabled="atLimit"
             :title="atLimit ? 'Límite de 10 ubicaciones alcanzado' : ''"
-            @click="openCreate"
+            v-write @click="openCreate"
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Agregar ubicación
@@ -62,7 +62,7 @@
           </div>
           <p class="empty-title">Sin ubicaciones configuradas</p>
           <p class="empty-body">Agrega una ubicación y tus clientes recibirán una notificación automática en su iPhone cuando se acerquen.</p>
-          <button v-if="canEdit" class="btn-add btn-add--cta" @click="openCreate">
+          <button v-if="canEdit" class="btn-add btn-add--cta" v-write @click="openCreate">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Agregar primera ubicación
           </button>
@@ -393,7 +393,7 @@
                 :class="{ 'btn-save--loading': saving }"
                 :disabled="saving"
                 type="button"
-                @click="submit"
+                v-write @click="submit"
               >
                 {{ saving ? 'Guardando…' : (isEditing ? 'Guardar cambios' : 'Crear ubicación') }}
               </button>
@@ -420,7 +420,7 @@
           </div>
           <div class="modal-footer">
             <button class="btn-cancel" @click="deleteTarget = null">Cancelar</button>
-            <button class="btn-confirm-danger" :disabled="deleting" @click="executeDelete">
+            <button class="btn-confirm-danger" :disabled="deleting" v-write @click="executeDelete">
               {{ deleting ? 'Eliminando…' : 'Eliminar' }}
             </button>
           </div>

@@ -1,6 +1,7 @@
 import type { Router } from 'vue-router'
 import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
+import { useSupportStore } from '@/app/stores/support/SupportStore'
 
 export function useAuthGuard(router: Router) {
   router.beforeEach(async (to, _from, next) => {
@@ -8,16 +9,31 @@ export function useAuthGuard(router: Router) {
 
     const authStore = useAuthStore()
     const orgStore = useOrganizationStore()
+    const supportStore = useSupportStore()
 
     if (to.meta.requiresAuth && !authStore.isAuthenticated) {
       return next({ name: 'Login' })
     }
 
     if (authStore.isAuthenticated) {
+      if (!supportStore.loaded) await supportStore.load()
+
+      // Panel de soporte: solo empleados de Tribo, no depende de tener organización propia.
+      if (to.meta.requiresStaff) {
+        return supportStore.isStaff ? next() : next({ name: 'Dashboard' })
+      }
+
       if (!orgStore.initialized) {
-        await orgStore.fetchMyOrganizations()
-        const activeOrg = orgStore.activeOrg
-        if (activeOrg) await authStore.switchOrg(activeOrg)
+        const supportSession = supportStore.session
+        if (supportSession) {
+          // La sesión de soporte ya trae la organización: no se llama a /auth/switch-org.
+          orgStore.lockToOrganization(supportSession.organizationId)
+          await orgStore.fetchMyOrganizations()
+        } else {
+          await orgStore.fetchMyOrganizations()
+          const activeOrg = orgStore.activeOrg
+          if (activeOrg) await authStore.switchOrg(activeOrg)
+        }
       }
 
       const hasOrg = orgStore.organizations.length > 0

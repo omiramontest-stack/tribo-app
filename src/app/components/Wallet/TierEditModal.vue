@@ -329,7 +329,7 @@ const NAV_ITEMS: { id: Tab; label: string; iconPath: string }[] = [
             <!-- ── Footer ────────────────────────────────────────────── -->
             <div class="tem-footer">
               <button class="btn-cancel" :disabled="saving" @click="close">Cancelar</button>
-              <button class="btn-save" :disabled="saving || !isValid" @click="save">
+              <button class="btn-save" :disabled="saving || !isValid" v-write @click="save">
                 <svg v-if="saving" class="spin" width="13" height="13" viewBox="0 0 24 24"
                      fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                   <circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M12 3a9 9 0 019 9"/>
