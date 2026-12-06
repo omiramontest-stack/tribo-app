@@ -38,6 +38,18 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: false },
   },
   {
+    path: '/terminos',
+    name: 'Terms',
+    component: () => import('@/app/views/legal/TermsView.vue'),
+    meta: { requiresAuth: false },
+  },
+  {
+    path: '/privacidad',
+    name: 'Privacy',
+    component: () => import('@/app/views/legal/PrivacyView.vue'),
+    meta: { requiresAuth: false },
+  },
+  {
     path: '/link-expirado',
     name: 'LinkExpired',
     component: () => import('@/app/views/wallet/LinkExpiredView.vue'),

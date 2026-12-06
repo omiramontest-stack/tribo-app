@@ -3,6 +3,8 @@ import type { Admin } from '@/domain/auth/entities/Admin'
 export interface RegisterDto {
   email: string
   password: string
+  /** Versión de Términos y Aviso de Privacidad que el usuario aceptó (evidencia). */
+  acceptedLegalVersion: string
 }
 
 export interface ChangeEmailDto {

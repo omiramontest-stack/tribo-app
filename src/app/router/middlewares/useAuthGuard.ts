@@ -3,9 +3,20 @@ import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
 import { useSupportStore } from '@/app/stores/support/SupportStore'
 
+/** Rutas visibles para cualquiera, con o sin sesión, sin redirecciones (onboarding, org…). */
+const ALWAYS_PUBLIC_ROUTES = new Set([
+  'PassView',
+  'LinkExpired',
+  'ForgotPassword',
+  'ResetPassword',
+  'GoogleCallback',
+  'Terms',
+  'Privacy',
+])
+
 export function useAuthGuard(router: Router) {
   router.beforeEach(async (to, _from, next) => {
-    if (to.name === 'PassView' || to.name === 'LinkExpired' || to.name === 'ForgotPassword' || to.name === 'ResetPassword' || to.name === 'GoogleCallback') return next()
+    if (typeof to.name === 'string' && ALWAYS_PUBLIC_ROUTES.has(to.name)) return next()
 
     const authStore = useAuthStore()
     const orgStore = useOrganizationStore()

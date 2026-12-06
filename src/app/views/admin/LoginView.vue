@@ -3,6 +3,7 @@ import { ref, reactive } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import { ApiError } from '@/infrastructure/http/ApiClient'
+import { LEGAL_VERSION } from '@/app/config/legal'
 
 const router = useRouter()
 const route = useRoute()
@@ -14,7 +15,7 @@ const loading = ref(false)
 const error = ref(route.query.error === 'google_auth_failed' ? 'El enlace de Google expiró o ya fue usado. Intenta de nuevo.' : '')
 
 const loginForm = reactive({ email: '', password: '' })
-const registerForm = reactive({ email: '', password: '' })
+const registerForm = reactive({ email: '', password: '', acceptLegal: false })
 
 function switchTab(t: Tab) {
   tab.value = t
@@ -42,7 +43,12 @@ async function handleRegister() {
   try {
     loading.value = true
     error.value = ''
-    await authStore.register({ email: registerForm.email, password: registerForm.password })
+    if (!registerForm.acceptLegal) return
+    await authStore.register({
+      email: registerForm.email,
+      password: registerForm.password,
+      acceptedLegalVersion: LEGAL_VERSION,
+    })
     await router.push({ name: 'Onboarding' })
   } catch (e: unknown) {
     const body = (e as { body?: { error?: string } })?.body
@@ -244,11 +250,21 @@ const features = [
             />
           </div>
 
+          <label class="legal-check">
+            <input v-model="registerForm.acceptLegal" type="checkbox" required />
+            <span>
+              Acepto los
+              <RouterLink :to="{ name: 'Terms' }" target="_blank" class="legal-link">Términos y Condiciones</RouterLink>
+              y el
+              <RouterLink :to="{ name: 'Privacy' }" target="_blank" class="legal-link">Aviso de Privacidad</RouterLink>
+            </span>
+          </label>
+
           <div v-if="error" style="font-size: 12px; color: var(--danger); padding: 8px 12px; background: var(--danger-bg); border-radius: 8px;">
             {{ error }}
           </div>
 
-          <button type="submit" :disabled="loading" class="btn-primary" :class="{ 'btn-loading': loading }">
+          <button type="submit" :disabled="loading || !registerForm.acceptLegal" class="btn-primary" :class="{ 'btn-loading': loading }">
             {{ loading ? 'Creando cuenta...' : 'Crear cuenta' }}
           </button>
         </form>
@@ -273,10 +289,10 @@ const features = [
 
         <!-- Terms -->
         <p style="margin-top: 24px; font-size: 11px; color: var(--text-faint); text-align: center; line-height: 1.5;">
-          Al continuar aceptas nuestros
-          <a href="#" style="color: var(--primary-text); font-weight: 600; text-decoration: none;">Términos</a>
-          y
-          <a href="#" style="color: var(--primary-text); font-weight: 600; text-decoration: none;">Privacidad</a>
+          Al continuar con Google aceptas los
+          <RouterLink :to="{ name: 'Terms' }" target="_blank" class="legal-link">Términos y Condiciones</RouterLink>
+          y el
+          <RouterLink :to="{ name: 'Privacy' }" target="_blank" class="legal-link">Aviso de Privacidad</RouterLink>
         </p>
       </div>
     </div>
@@ -446,4 +462,16 @@ const features = [
     flex-direction: column;
   }
 }
+.legal-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-medium);
+  cursor: pointer;
+}
+.legal-check input { margin-top: 2px; accent-color: var(--primary); }
+.legal-link { color: var(--primary-text); font-weight: 600; text-decoration: none; }
+.legal-link:hover { text-decoration: underline; }
 </style>
