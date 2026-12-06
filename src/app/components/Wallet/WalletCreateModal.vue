@@ -105,7 +105,7 @@ function getPreviewPass(): Pass {
 const STEPS = [
   { n: 1, label: 'Tipo',         optional: false },
   { n: 2, label: 'Branding',     optional: false },
-  { n: 3, label: 'Diseno',       optional: true  },
+  { n: 3, label: 'Contacto',     optional: true  },
   { n: 4, label: 'Reglas',       optional: false },
   { n: 5, label: 'Vista previa', optional: false },
 ]
@@ -415,12 +415,12 @@ async function handleSubmit() {
                   <div class="tab-header">
                     <div class="tab-header-row">
                       <div>
-                        <p class="tab-title">Personaliza el diseño</p>
-                        <p class="tab-desc">Texto del codigo QR y datos de contacto del reverso del pase.</p>
+                        <p class="tab-title">Datos de contacto</p>
+                        <p class="tab-desc">Aparecen en el reverso del pase de tus clientes, en Apple Wallet y Google Wallet.</p>
                       </div>
                       <span class="badge-opt">Opcional</span>
                     </div>
-                    <p class="skip-hint">Puedes omitirlo y ajustarlo desde la configuracion del wallet.</p>
+                    <p class="skip-hint">Puedes omitirlo y agregarlo después desde la configuración de la wallet.</p>
                   </div>
                   <ThemeEditor v-model:theme="form.theme" :base="themeBase" mode="wallet" />
                 </template>

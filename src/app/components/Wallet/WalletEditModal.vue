@@ -209,7 +209,7 @@ function close() {
               <circle cx="13.5" cy="6.5" r="2.5"/><circle cx="19" cy="17" r="2"/><circle cx="6" cy="17" r="2"/>
               <path d="M12 22s-5-2-5-10M12 22s5-2 5-10M6.5 8.5l3.5 7M17.5 8.5l-3.5 7"/>
             </svg>
-            Diseño
+            Contacto
           </button>
         </div>
 
@@ -367,7 +367,7 @@ function close() {
             <section class="form-section">
               <p class="section-title">Personalización visual avanzada</p>
               <p class="section-hint">
-                Texto del código QR y datos de contacto del reverso del pase.
+                Datos de contacto que aparecen en el reverso del pase.
                 Estos ajustes son opcionales — los campos vacíos usan los valores de "Marca".
               </p>
               <ThemeEditor v-model:theme="form.theme" :base="themeBase" mode="wallet" />
