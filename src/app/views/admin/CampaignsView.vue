@@ -819,7 +819,7 @@ function closeDetail() { detailCampaign.value = null }
             class="btn-submit"
             :class="{ 'btn--disabled': creating || audiencePreview?.smsCost?.hasEnough === false || audiencePreview?.smsCost?.exceedsLimit === true }"
             :disabled="creating || audiencePreview?.smsCost?.hasEnough === false || audiencePreview?.smsCost?.exceedsLimit === true"
-            @click="submit"
+            v-write @click="submit"
           >{{ creating ? 'Creando…' : 'Crear campaña' }}</button>
         </div>
       </div>

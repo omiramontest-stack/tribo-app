@@ -17,6 +17,7 @@ import organizationContainer from '@/infrastructure/organization/di/organization
 import billingContainer from '@/infrastructure/billing/di/billing.container'
 import geofenceContainer from '@/infrastructure/geofence/di/geofence.container'
 import tierContainer from '@/infrastructure/tier/di/tier.container'
+import supportContainer from '@/infrastructure/support/di/support.container'
 
 container.load(
   ...[
@@ -30,6 +31,7 @@ container.load(
     billingContainer,
     geofenceContainer,
     tierContainer,
+    supportContainer,
   ],
 )
 

@@ -258,7 +258,7 @@ function formatDate(iso: string): string {
           v-if="canEdit"
           class="btn-danger-outline"
           :disabled="deleting"
-          @click="handleDelete"
+          v-write @click="handleDelete"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/>
@@ -502,7 +502,7 @@ function formatDate(iso: string): string {
           </div>
           <div class="modal-actions">
             <button class="modal-btn-cancel" :disabled="deleting" @click="showDeleteModal = false">Cancelar</button>
-            <button class="modal-btn-confirm" :disabled="deleting" @click="confirmDelete">
+            <button class="modal-btn-confirm" :disabled="deleting" v-write @click="confirmDelete">
               <svg v-if="deleting" class="spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                 <circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M12 3a9 9 0 019 9"/>
               </svg>

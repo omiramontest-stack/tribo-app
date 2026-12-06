@@ -47,7 +47,10 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
     _initialized: boolean
     _loadingOrgs: boolean
     _currentOrgRole: string | null
+    /** Modo soporte: la sesión está limitada a esta organización y no se persiste en localStorage. */
+    _lockedOrgId: string | null
   }>({
+    _lockedOrgId: null,
     _organizations: [],
     _activeOrgId: localStorage.getItem(ACTIVE_ORG_KEY),
     _members: [],
@@ -75,23 +78,35 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
   // Keep backward compat with currentOrg references
   const currentOrg = activeOrg
 
+  function persistActiveOrgId(id: string) {
+    if (state._lockedOrgId) return
+    localStorage.setItem(ACTIVE_ORG_KEY, id)
+  }
+
+  /** Modo soporte: limita la vista a una organización sin pisar la org guardada del empleado. */
+  function lockToOrganization(orgId: string) {
+    state._lockedOrgId = orgId
+    state._activeOrgId = orgId
+  }
+
   function setActiveOrg(org: Organization) {
     state._activeOrgId = org.id
     state._currentOrgRole = _decodeRoleFromToken()
-    localStorage.setItem(ACTIVE_ORG_KEY, org.id)
+    persistActiveOrgId(org.id)
   }
 
   async function fetchMyOrganizations() {
     state._loadingOrgs = true
     try {
       const orgs = await getMyOrganizationsUseCase.run()
-      state._organizations = orgs
+      const locked = state._lockedOrgId
+      state._organizations = locked ? orgs.filter((o) => o.id === locked) : orgs
       state._initialized = true
       // Restore saved active org, or default to first
-      const savedId = localStorage.getItem(ACTIVE_ORG_KEY)
-      const match = orgs.find((o) => o.id === savedId)
-      state._activeOrgId = match ? match.id : (orgs[0]?.id ?? null)
-      if (state._activeOrgId) localStorage.setItem(ACTIVE_ORG_KEY, state._activeOrgId)
+      const savedId = locked ?? localStorage.getItem(ACTIVE_ORG_KEY)
+      const match = state._organizations.find((o) => o.id === savedId)
+      state._activeOrgId = match ? match.id : (state._organizations[0]?.id ?? null)
+      if (state._activeOrgId) persistActiveOrgId(state._activeOrgId)
       state._currentOrgRole = _decodeRoleFromToken()
     } finally {
       state._loadingOrgs = false
@@ -164,7 +179,8 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
     state._members = []
     state._initialized = false
     state._currentOrgRole = null
-    localStorage.removeItem(ACTIVE_ORG_KEY)
+    if (!state._lockedOrgId) localStorage.removeItem(ACTIVE_ORG_KEY)
+    state._lockedOrgId = null
   }
 
   return {
@@ -179,6 +195,7 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
     currentOrgRole,
     isOwner,
     setActiveOrg,
+    lockToOrganization,
     fetchMyOrganizations,
     createOrg,
     onboarding,

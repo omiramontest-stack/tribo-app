@@ -342,7 +342,7 @@ const rows = computed(() => props.passes.map(pass => ({
             <button
               class="pc-action-btn pc-action-btn--wa"
               :disabled="sendingWaToken === row.pass.token"
-              @click="sendWhatsApp(row.pass)"
+              v-write @click="sendWhatsApp(row.pass)"
             >
               <svg v-if="sendingWaToken !== row.pass.token" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/>
@@ -355,7 +355,7 @@ const rows = computed(() => props.passes.map(pass => ({
 
             <div style="flex: 1;" />
 
-            <button class="pc-delete-btn" title="Eliminar pase" @click="passToDelete = row.pass">
+            <button class="pc-delete-btn" title="Eliminar pase" v-write @click="passToDelete = row.pass">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/>
                 <path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/>
@@ -368,7 +368,7 @@ const rows = computed(() => props.passes.map(pass => ({
             <button
               v-if="row.showRenew"
               class="pc-action-btn pc-action-btn--renew"
-              @click="passToRenew = row.pass"
+              v-write @click="passToRenew = row.pass"
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
@@ -378,7 +378,7 @@ const rows = computed(() => props.passes.map(pass => ({
 
             <div style="flex: 1;" />
 
-            <button class="pc-delete-btn" title="Eliminar pase" @click="passToDelete = row.pass">
+            <button class="pc-delete-btn" title="Eliminar pase" v-write @click="passToDelete = row.pass">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/>
                 <path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/>
@@ -390,7 +390,7 @@ const rows = computed(() => props.passes.map(pass => ({
           <template v-else-if="isArchived">
             <button
               class="pc-action-btn pc-action-btn--unarchive"
-              @click="passToUnarchive = row.pass"
+              v-write @click="passToUnarchive = row.pass"
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
@@ -467,7 +467,7 @@ const rows = computed(() => props.passes.map(pass => ({
               <button
                 class="tbl-icon-btn tbl-icon-btn--unarchive"
                 title="Desarchivar pase"
-                @click="passToUnarchive = row.pass"
+                v-write @click="passToUnarchive = row.pass"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
@@ -499,7 +499,7 @@ const rows = computed(() => props.passes.map(pass => ({
                   class="tbl-icon-btn tbl-icon-btn--wa"
                   :disabled="sendingWaToken === row.pass.token"
                   title="Enviar por WhatsApp"
-                  @click="sendWhatsApp(row.pass)"
+                  v-write @click="sendWhatsApp(row.pass)"
                 >
                   <svg v-if="sendingWaToken !== row.pass.token" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/>
@@ -515,7 +515,7 @@ const rows = computed(() => props.passes.map(pass => ({
                 v-if="isCompleted && row.showRenew"
                 class="tbl-icon-btn tbl-icon-btn--renew"
                 title="Renovar pase"
-                @click="passToRenew = row.pass"
+                v-write @click="passToRenew = row.pass"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
@@ -526,7 +526,7 @@ const rows = computed(() => props.passes.map(pass => ({
               <button
                 class="tbl-icon-btn tbl-icon-btn--danger"
                 title="Eliminar pase"
-                @click="passToDelete = row.pass"
+                v-write @click="passToDelete = row.pass"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/>
@@ -565,7 +565,7 @@ const rows = computed(() => props.passes.map(pass => ({
           </div>
           <div class="modal-actions">
             <button class="modal-btn-cancel" :disabled="deleting" @click="passToDelete = null">Cancelar</button>
-            <button class="modal-btn-confirm modal-btn-confirm--danger" :disabled="deleting" @click="confirmDelete">
+            <button class="modal-btn-confirm modal-btn-confirm--danger" :disabled="deleting" v-write @click="confirmDelete">
               <svg v-if="deleting" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" class="spin">
                 <circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M12 3a9 9 0 019 9"/>
               </svg>
@@ -597,7 +597,7 @@ const rows = computed(() => props.passes.map(pass => ({
           </div>
           <div class="modal-actions">
             <button class="modal-btn-cancel" :disabled="renewing" @click="passToRenew = null">Cancelar</button>
-            <button class="modal-btn-confirm modal-btn-confirm--renew" :disabled="renewing" @click="confirmRenew">
+            <button class="modal-btn-confirm modal-btn-confirm--renew" :disabled="renewing" v-write @click="confirmRenew">
               <svg v-if="renewing" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" class="spin">
                 <circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M12 3a9 9 0 019 9"/>
               </svg>
@@ -629,7 +629,7 @@ const rows = computed(() => props.passes.map(pass => ({
           </div>
           <div class="modal-actions">
             <button class="modal-btn-cancel" :disabled="unarchiving" @click="passToUnarchive = null">Cancelar</button>
-            <button class="modal-btn-confirm modal-btn-confirm--unarchive" :disabled="unarchiving" @click="confirmUnarchive">
+            <button class="modal-btn-confirm modal-btn-confirm--unarchive" :disabled="unarchiving" v-write @click="confirmUnarchive">
               <svg v-if="unarchiving" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" class="spin">
                 <circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M12 3a9 9 0 019 9"/>
               </svg>

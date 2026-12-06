@@ -232,7 +232,7 @@ function thresholdLabel(threshold: number): string {
                     type="button"
                     class="tier-action-btn tier-action-btn--danger"
                     title="Eliminar nivel"
-                    @click="confirmDeleteTier = tier"
+                    v-write @click="confirmDeleteTier = tier"
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
                       <polyline points="3 6 5 6 21 6"/>
@@ -290,7 +290,7 @@ function thresholdLabel(threshold: number): string {
             Crea un Nivel 2 para que los clientes que completen canjes obtengan
             un nuevo nombre, diseño y beneficios en su misma tarjeta.
           </p>
-          <button v-if="canEdit" class="btn-add-tier-inline" @click="openCreate">
+          <button v-if="canEdit" class="btn-add-tier-inline" v-write @click="openCreate">
             Añadir Nivel 2
           </button>
         </div>
@@ -333,7 +333,7 @@ function thresholdLabel(threshold: number): string {
           </div>
           <div class="modal-actions">
             <button class="modal-btn-cancel" :disabled="deleting" @click="confirmDeleteTier = null">Cancelar</button>
-            <button class="modal-btn-confirm" :disabled="deleting" @click="confirmDelete">
+            <button class="modal-btn-confirm" :disabled="deleting" v-write @click="confirmDelete">
               <svg v-if="deleting" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                 <circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M12 3a9 9 0 019 9"/>
               </svg>

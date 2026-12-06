@@ -149,7 +149,7 @@ function formatDate(value?: string): string {
 
         <div class="invite-actions">
           <button class="btn-cancel-invite" @click="showForm = false; error = ''">Cancelar</button>
-          <button class="btn-send" :disabled="loading" @click="handleInvite">
+          <button class="btn-send" :disabled="loading" v-write @click="handleInvite">
             <svg v-if="loading" class="spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
               <circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M12 3a9 9 0 019 9"/>
             </svg>
