@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
 import { usePassStore } from '@/app/stores/pass/PassStore'
 import { useWhatsAppStore } from '@/app/stores/whatsapp/WhatsAppStore'
 import { useToast } from '@/app/composables/useToast'
+import PassDownloadQRModal from '@/app/components/Admin/PassDownloadQRModal.vue'
 import type { Pass, PassStatus } from '@/domain/pass/entities/Pass'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
 import type {
@@ -21,13 +21,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{ renewed: []; unarchived: [] }>()
 
-const router        = useRouter()
 const passStore     = usePassStore()
 const whatsappStore = useWhatsAppStore()
 const toast         = useToast()
 
 const sendingWaToken  = ref<string | null>(null)
-const copiedToken     = ref<string | null>(null)
+const passForQr       = ref<Pass | null>(null)
 const passToDelete    = ref<Pass | null>(null)
 const deleting        = ref(false)
 const passToRenew     = ref<Pass | null>(null)
@@ -45,11 +44,10 @@ function canRenew(pass: Pass): boolean {
 }
 
 // ── Actions ────────────────────────────────────────────────────────────────
-function copyLink(token: string) {
-  const url = window.location.origin + router.resolve({ name: 'PassView', params: { token } }).href
-  navigator.clipboard.writeText(url)
-  copiedToken.value = token
-  setTimeout(() => { copiedToken.value = null }, 2000)
+// El QR (y su "Copiar enlace") usa un link de descarga /dl/… de un solo uso. El antiguo
+// "Copiar" copiaba /w/{token}, que sin sesión de admin manda al cliente a "link expirado".
+function showQr(pass: Pass) {
+  passForQr.value = pass
 }
 
 async function sendWhatsApp(pass: Pass) {
@@ -319,17 +317,18 @@ const rows = computed(() => props.passes.map(pass => ({
         <!-- Action bar -->
         <div class="pc-actions">
 
-          <!-- Activos: copy + view + WA + delete -->
+          <!-- Activos: QR + view + WA + delete -->
           <template v-if="!isCompleted && !isArchived">
             <button
-              class="pc-action-btn"
-              :class="{ 'pc-action-btn--copied': copiedToken === row.pass.token }"
-              @click="copyLink(row.pass.token)"
+              class="pc-action-btn pc-action-btn--qr"
+              aria-haspopup="dialog"
+              v-write @click="showQr(row.pass)"
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+                <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>
+                <path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>
               </svg>
-              {{ copiedToken === row.pass.token ? '¡Copiado!' : 'Copiar' }}
+              QR
             </button>
 
             <a :href="row.passUrl" target="_blank" class="pc-action-btn">
@@ -479,13 +478,15 @@ const rows = computed(() => props.passes.map(pass => ({
             <td v-else class="td-actions">
               <template v-if="!isCompleted">
                 <button
-                  class="tbl-icon-btn"
-                  :class="{ 'tbl-icon-btn--copied': copiedToken === row.pass.token }"
-                  :title="copiedToken === row.pass.token ? '¡Copiado!' : 'Copiar enlace'"
-                  @click="copyLink(row.pass.token)"
+                  class="tbl-icon-btn tbl-icon-btn--qr"
+                  title="Mostrar QR de descarga"
+                  aria-label="Mostrar QR de descarga"
+                  aria-haspopup="dialog"
+                  v-write @click="showQr(row.pass)"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+                    <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>
+                    <path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>
                   </svg>
                 </button>
 
@@ -540,6 +541,9 @@ const rows = computed(() => props.passes.map(pass => ({
     </div>
 
   </template>
+
+  <!-- ── QR de descarga ────────────────────────────────────────────────── -->
+  <PassDownloadQRModal :pass="passForQr" :wallet="wallet" @close="passForQr = null" />
 
   <!-- ── Delete confirmation modal ─────────────────────────────────────── -->
   <Teleport to="body">
@@ -762,7 +766,8 @@ const rows = computed(() => props.passes.map(pass => ({
   -webkit-tap-highlight-color: transparent;
 }
 .pc-action-btn:hover { background: var(--bg-subtle); }
-.pc-action-btn--copied  { background: var(--primary-light); border-color: var(--primary-light); color: var(--success); }
+.pc-action-btn--qr      { color: var(--primary-text); border-color: var(--primary-light); background: var(--primary-light); }
+.pc-action-btn--qr:hover { border-color: var(--primary-mid); }
 .pc-action-btn--wa      { color: var(--success); border-color: var(--success-bg); background: var(--success-bg); }
 .pc-action-btn--wa:hover { background: color-mix(in srgb, var(--success) 18%, transparent); border-color: var(--success); }
 .pc-action-btn--renew     { color: var(--success); border-color: var(--success-bg); background: var(--success-bg); }
@@ -880,7 +885,8 @@ const rows = computed(() => props.passes.map(pass => ({
   margin-right: 4px;
 }
 .tbl-icon-btn:hover         { background: var(--bg-page); color: var(--text-ink); }
-.tbl-icon-btn--copied       { background: var(--primary-light); border-color: var(--primary-light); color: var(--success); }
+.tbl-icon-btn--qr          { color: var(--primary-text); border-color: var(--primary-light); background: var(--primary-light); }
+.tbl-icon-btn--qr:hover    { border-color: var(--primary-mid); color: var(--primary-text); background: var(--primary-light); }
 .tbl-icon-btn--wa           { color: var(--success); border-color: var(--success-bg); background: var(--success-bg); }
 .tbl-icon-btn--wa:hover     { background: color-mix(in srgb, var(--success) 18%, transparent); border-color: var(--success); }
 .tbl-icon-btn--renew          { color: var(--success); border-color: var(--success-bg); background: var(--success-bg); }

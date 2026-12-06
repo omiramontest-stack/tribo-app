@@ -10,6 +10,7 @@ import { useOrganizationStore } from '@/app/stores/organization/OrganizationStor
 import { walletTypeConfig } from '@/app/config/walletTypeConfig'
 import PassTable from '@/app/components/Admin/PassTable.vue'
 import GeneratePassModal from '@/app/components/Admin/GeneratePassModal.vue'
+import PassDownloadQRModal from '@/app/components/Admin/PassDownloadQRModal.vue'
 import WalletEditModal from '@/app/components/Wallet/WalletEditModal.vue'
 import WalletTiersPanel from '@/app/components/Wallet/WalletTiersPanel.vue'
 import type { Pass, PassStatus } from '@/domain/pass/entities/Pass'
@@ -182,7 +183,12 @@ async function confirmDelete() {
   }
 }
 
-async function onPassGenerated() {
+// Flujo de mostrador: al crear el pase se muestra de inmediato el QR para que el
+// cliente lo descargue ahí mismo (se puede cerrar y enviar por WhatsApp si se prefiere).
+const newPassForQr = ref<Pass | null>(null)
+
+async function onPassGenerated(pass: Pass) {
+  newPassForQr.value = pass
   passesPage.value = 1
   await passStore.fetchPassesByWallet(id, 1, '', 'active')
   displayPasses.value = [...passStore.passes]
@@ -472,6 +478,13 @@ function formatDate(iso: string): string {
       :wallet-id="id"
       :wallet-type="walletStore.currentWallet?.type ?? ''"
       @generated="onPassGenerated"
+    />
+
+    <PassDownloadQRModal
+      v-if="walletStore.currentWallet"
+      :pass="newPassForQr"
+      :wallet="walletStore.currentWallet"
+      @close="newPassForQr = null"
     />
   </div>
 

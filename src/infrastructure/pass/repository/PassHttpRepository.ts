@@ -3,6 +3,7 @@ import { injectable } from 'inversify'
 
 import type { PassRepository, PassAction, PassWithWalletRaw, CashbackTransaction, ApplyActionOptions, PaginationMeta } from '@/domain/pass/repository/PassRepository'
 import type { Pass, PassStatus } from '@/domain/pass/entities/Pass'
+import type { PassDownloadLink, PassDownloadLinkStatus } from '@/domain/pass/entities/PassDownloadLink'
 import { apiClient, ApiError } from '@/infrastructure/http/ApiClient'
 
 @injectable()
@@ -73,5 +74,13 @@ export class PassHttpRepository implements PassRepository {
 
   async unarchive(token: string): Promise<Pass> {
     return apiClient.post<Pass>(`/passes/${token}/unarchive`)
+  }
+
+  async createDownloadLink(token: string): Promise<PassDownloadLink> {
+    return apiClient.post<PassDownloadLink>(`/passes/${token}/download-link`)
+  }
+
+  async getDownloadLinkStatus(token: string, linkToken: string): Promise<{ status: PassDownloadLinkStatus; expiresAt: string }> {
+    return apiClient.get(`/passes/${token}/download-link/${encodeURIComponent(linkToken)}`)
   }
 }
