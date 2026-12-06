@@ -104,11 +104,15 @@ export interface EditableWalletDesign {
   theme: WalletThemeOverrides
 }
 
-/** Valores que el cliente ve hoy (un override del theme gana sobre el campo de la wallet). */
+/**
+ * Valores que el cliente ve hoy (un override del theme gana sobre el campo de la wallet).
+ * Misma semántica que `resolveWalletTheme` de la API: un override `null` NO oculta el
+ * logo, cae al de la wallet (`??`).
+ */
 function effectiveDesign(wallet: WalletDesignSource) {
   const t = wallet.theme
   return {
-    logoUrl: (t?.assets?.logoUrl !== undefined ? t.assets.logoUrl : wallet.logoUrl) ?? '',
+    logoUrl: t?.assets?.logoUrl ?? wallet.logoUrl ?? '',
     primaryColor: t?.colors?.background || wallet.primaryColor,
     accentColor: t?.colors?.accent || wallet.accentColor,
   }
