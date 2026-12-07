@@ -104,3 +104,8 @@ const RATIO_DISPLAY_DECIMALS = 1
 export function formatContrastRatio(ratio: number): string {
   return `${ratio.toFixed(RATIO_DISPLAY_DECIMALS)}:1`
 }
+
+/** Mismo color sin importar mayúsculas (`#1b3a2d` === `#1B3A2D`). */
+export function isSameColor(a: HexColor, b: HexColor): boolean {
+  return a.toUpperCase() === b.toUpperCase()
+}

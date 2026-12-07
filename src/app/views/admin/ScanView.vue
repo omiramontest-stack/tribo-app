@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onUnmounted } from 'vue'
-import { BrowserMultiFormatReader } from '@zxing/browser'
-import { BarcodeFormat, DecodeHintType } from '@zxing/library'
+import { ref, computed, onUnmounted, nextTick } from 'vue'
 import { usePassStore } from '@/app/stores/pass/PassStore'
 import { apiClient, ApiError } from '@/infrastructure/http/ApiClient'
 import type { PassWithWallet } from '@/application/pass/useCase/GetPassByTokenUseCase'
@@ -12,6 +10,9 @@ import { walletTypeConfig } from '@/app/config/walletTypeConfig'
 import { extendsOnVisit, isPassExpired, passExpiresAt } from '@/domain/pass/passExpiry'
 import { MAX_MONEY_AMOUNT, walletSettingsOf } from '@/domain/wallet/entities/WalletSettings'
 import type { UpdatePassDataResult } from '@/application/pass/useCase/UpdatePassDataUseCase'
+import { maxStampsForScan } from '@/domain/pass/stampsPerScan'
+import { useScannerCamera } from '@/app/composables/useScannerCamera'
+import StampScanPicker from '@/app/components/Scan/StampScanPicker.vue'
 
 type ScanStep = 'scanning' | 'confirm' | 'success' | 'error'
 
@@ -52,8 +53,8 @@ const purchaseInput = ref('')
 const maxStampsNow = computed(() => {
   const data = passResult.value?.pass.data
   if (!data || data.type !== 'stamps') return 1
-  const remaining = (passResult.value!.wallet.rules as StampsRules).totalStamps - data.currentStamps
-  return Math.max(1, Math.min(scanSettings.value.maxStampsPerScan, remaining))
+  const { totalStamps } = passResult.value!.wallet.rules as StampsRules
+  return maxStampsForScan(scanSettings.value.maxStampsPerScan, data.currentStamps, totalStamps)
 })
 const askPurchase = computed(() =>
   scanSettings.value.purchaseAmount !== 'off' && VISIT_PASS_TYPES.has(passResult.value?.pass.data.type ?? ''))
@@ -305,7 +306,12 @@ async function loadTransactions(token: string) {
   }
 }
 
-let stopScanning: (() => void) | null = null
+// ── Cámara ──────────────────────────────────────────────────────────────────
+const camera = useScannerCamera(videoRef, (text) => { void handleCode(text) })
+
+/** Captura manual: por si la cámara no lee el código (pantalla rota, poca luz…). */
+const showManualEntry = ref(false)
+const manualCode = ref('')
 
 async function startScanner() {
   step.value = 'scanning'
@@ -314,33 +320,27 @@ async function startScanner() {
   expiryRenewal.value = null
   resetVisitInputs()
   errorMsg.value = ''
+  showManualEntry.value = false
+  manualCode.value = ''
 
-  await new Promise((r) => setTimeout(r, 100))
-  if (!videoRef.value) return
+  await nextTick()
+  await camera.start()
+}
 
-  const hints = new Map()
-  hints.set(DecodeHintType.POSSIBLE_FORMATS, [
-    BarcodeFormat.QR_CODE,
-    BarcodeFormat.PDF_417,
-    BarcodeFormat.CODE_128,
-  ])
-  hints.set(DecodeHintType.TRY_HARDER, true)
-  const reader = new BrowserMultiFormatReader(hints)
-  const controls = await reader.decodeFromVideoDevice(undefined, videoRef.value, async (result, err, ctrl) => {
-    if (!result) return
-    ctrl.stop()
-    const text = result.getText()
-    const token = extractToken(text)
-    if (!token) {
-      errorMsg.value = 'Codigo invalido — no corresponde a un pase.'
-      step.value = 'error'
-      return
-    }
-    scannedToken.value = token
-    await loadPass(token)
-  })
+async function handleCode(text: string) {
+  const token = extractToken(text)
+  if (!token) {
+    errorMsg.value = 'Código inválido: no corresponde a un pase.'
+    step.value = 'error'
+    return
+  }
+  camera.stop()
+  scannedToken.value = token
+  await loadPass(token)
+}
 
-  stopScanning = () => controls.stop()
+function submitManualCode() {
+  if (manualCode.value.trim()) void handleCode(manualCode.value)
 }
 
 function extractToken(raw: string): string | null {
@@ -357,6 +357,8 @@ async function loadPass(token: string) {
   try {
     await passStore.fetchPassByToken(token)
     passResult.value = { pass: passStore.currentPass!, wallet: passStore.currentPassWallet! }
+    // Por defecto, los sellos que configuró el negocio (sin pasarse de la tarjeta).
+    stampQuantity.value = maxStampsNow.value
     if (passStore.currentPassWallet?.type === 'cashback') {
       await loadTransactions(token)
     }
@@ -430,7 +432,6 @@ async function scanAnother() {
 }
 
 onUnmounted(() => {
-  stopScanning?.()
   if (_scanCooldownTimer) clearInterval(_scanCooldownTimer)
 })
 
@@ -443,10 +444,27 @@ startScanner()
     <!-- ── Scanning ─────────────────────────────────────────── -->
     <div v-if="step === 'scanning'" class="scan-state">
       <div class="scan-header">
-        <p class="scan-hint">Apunta la camara al QR o codigo de barras del cliente</p>
+        <h1 class="scan-title">Escanear pase</h1>
+        <p class="scan-hint">Apunta la cámara al QR del pase de tu cliente</p>
       </div>
 
-      <div class="viewfinder-wrap">
+      <!-- Sin cámara o sin permiso -->
+      <div v-if="camera.error.value" class="camera-error" role="alert">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1 1l22 22M21 21H3a2 2 0 01-2-2V8a2 2 0 012-2h3m3-3h6l2 3h4a2 2 0 012 2v9.34"/><path d="M14.12 14.12A3 3 0 119.88 9.88"/>
+        </svg>
+        <p class="camera-error-title">
+          {{ camera.error.value === 'permission' ? 'Permite el acceso a la cámara' : 'No encontramos una cámara' }}
+        </p>
+        <p class="camera-error-text">
+          {{ camera.error.value === 'permission'
+            ? 'Actívalo en los permisos del navegador para este sitio y vuelve a intentar. Mientras, puedes escribir el código.'
+            : 'Conecta una cámara o escribe el código del pase.' }}
+        </p>
+        <button type="button" class="btn-action-secondary" @click="startScanner">Reintentar</button>
+      </div>
+
+      <div v-else class="viewfinder-wrap">
         <video ref="videoRef" class="viewfinder-video" autoplay muted playsinline />
 
         <!-- Corner brackets -->
@@ -457,12 +475,54 @@ startScanner()
           <span class="corner br" />
           <div class="scan-line" />
         </div>
+
+        <!-- Controles sobre la cámara -->
+        <div class="vf-tools">
+          <button
+            v-if="camera.torchAvailable.value"
+            type="button"
+            class="vf-tool"
+            :class="{ 'vf-tool--on': camera.torchOn.value }"
+            :aria-pressed="camera.torchOn.value"
+            aria-label="Linterna"
+            @click="camera.toggleTorch()"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-2 4H8L6 6h12zM8 10v10a2 2 0 002 2h4a2 2 0 002-2V10M12 14v2"/></svg>
+          </button>
+          <button
+            v-if="camera.cameras.value.length > 1"
+            type="button"
+            class="vf-tool"
+            aria-label="Cambiar de cámara"
+            @click="camera.switchCamera()"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-3l-2-3H9L7 7H4a2 2 0 00-2 2v9a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z"/><path d="M15.5 12.5a3.5 3.5 0 01-6.2 2.2M8.5 12.5a3.5 3.5 0 016.2-2.2M14 10h1V9M10 15H9v1"/></svg>
+          </button>
+        </div>
       </div>
 
-      <div class="scan-status">
+      <div v-if="!camera.error.value" class="scan-status">
         <span class="scan-dot" />
-        <span class="scan-status-text">Buscando QR o codigo de barras...</span>
+        <span class="scan-status-text">{{ camera.starting.value ? 'Abriendo la cámara…' : 'Buscando el código…' }}</span>
       </div>
+
+      <!-- Captura manual -->
+      <button v-if="!showManualEntry" type="button" class="manual-toggle" @click="showManualEntry = true">
+        ¿No lee el código? Escríbelo
+      </button>
+      <form v-else class="manual-form" @submit.prevent="submitManualCode">
+        <input
+          v-model="manualCode"
+          class="manual-input"
+          type="text"
+          placeholder="Código o enlace del pase"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
+          aria-label="Código o enlace del pase"
+        />
+        <button type="submit" class="manual-submit" :disabled="!manualCode.trim()">Buscar</button>
+      </form>
     </div>
 
     <!-- ── Confirm ─────────────────────────────────────────── -->
@@ -656,13 +716,18 @@ startScanner()
               {{ loading ? 'Procesando…' : 'Reclamar premio' }}
             </button>
           </div>
-          <div v-else class="points-row">
-            <!-- Varios sellos en un escaneo (si la wallet lo permite) -->
-            <div v-if="maxStampsNow > 1" class="stepper-wrap" aria-label="Sellos a agregar">
-              <button type="button" class="stepper-btn" :disabled="stampQuantity <= 1" aria-label="Menos sellos" @click="stampQuantity = Math.max(1, stampQuantity - 1)">−</button>
-              <span class="stepper-input stepper-value" aria-live="polite">{{ stampQuantity }}</span>
-              <button type="button" class="stepper-btn" :disabled="stampQuantity >= maxStampsNow" aria-label="Más sellos" @click="stampQuantity = Math.min(maxStampsNow, stampQuantity + 1)">+</button>
-            </div>
+          <div v-else class="stamp-visit">
+            <!-- Varios sellos en un escaneo (si la wallet lo permite); arranca en lo configurado -->
+            <StampScanPicker
+              v-if="maxStampsNow > 1"
+              v-model="stampQuantity"
+              :current="passResult.pass.data.currentStamps"
+              :total="(passResult.wallet.rules as StampsRules).totalStamps"
+              :max="maxStampsNow"
+              :stamp-icon="(passResult.wallet.rules as StampsRules).stampIcon"
+              :stamp-custom-svg="(passResult.wallet.rules as StampsRules).stampCustomSvg"
+              :accent="passResult.wallet.accentColor"
+            />
             <button
               class="btn-action-primary"
               :disabled="loading || !purchaseReady"
@@ -1071,7 +1136,30 @@ startScanner()
 /* ── Scanning ──────────────────────────────────────────────── */
 .scan-state { display: flex; flex-direction: column; gap: 16px; }
 
-.scan-header { text-align: center; }
+.scan-header { text-align: center; display: flex; flex-direction: column; gap: 4px; }
+.scan-title { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-ink); }
+
+/* Controles sobre la cámara */
+.vf-tools { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; }
+.vf-tool { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.35); color: #fff; cursor: pointer; backdrop-filter: blur(6px); transition: background 0.15s, transform 0.15s; }
+.vf-tool:active { transform: scale(0.94); }
+.vf-tool--on { background: var(--amber); border-color: var(--amber); color: var(--primary); }
+
+/* Sin cámara */
+.camera-error { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 20px; border-radius: 20px; text-align: center; background: var(--bg-surface); border: 1px dashed var(--border); color: var(--text-muted); }
+.camera-error-title { margin: 4px 0 0; font-size: 15px; font-weight: 800; color: var(--text-ink); }
+.camera-error-text { margin: 0 0 6px; font-size: 13px; line-height: 1.5; }
+
+/* Captura manual */
+.manual-toggle { align-self: center; padding: 6px 10px; border: none; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--primary-text); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.manual-form { display: flex; gap: 8px; }
+.manual-input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--bg-surface); font: inherit; font-size: 14px; color: var(--text-ink); }
+.manual-input:focus { outline: none; border-color: var(--amber); box-shadow: 0 0 0 3px var(--amber-bg); }
+.manual-submit { height: 44px; padding: 0 16px; border: none; border-radius: 12px; background: var(--primary); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.manual-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Visita de sellos */
+.stamp-visit { display: flex; flex-direction: column; gap: 12px; }
 
 .scan-hint {
   font-size: 13px;
@@ -1498,7 +1586,9 @@ startScanner()
   align-items: center;
   justify-content: center;
 }
-.result-icon--success { background: var(--primary-light); }
+.result-icon--success { background: var(--primary-light); animation: result-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes result-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .result-icon--success, .scan-line, .scan-dot { animation: none; } }
 .result-icon--error   { background: var(--danger-bg); }
 
 .result-text { display: flex; flex-direction: column; gap: 4px; }

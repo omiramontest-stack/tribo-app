@@ -24,13 +24,3 @@ export const INDUSTRIES: readonly IndustryDef[] = [
 export function findIndustry(value: string): IndustryDef | undefined {
   return INDUSTRIES.find(i => i.value === value)
 }
-
-/** Combinaciones de colores probadas (fondo oscuro legible + acento). */
-export const BRAND_PALETTES: readonly { name: string; primary: string; accent: string }[] = [
-  { name: 'Bosque', primary: '#1B3A2D', accent: '#F5A623' },
-  { name: 'Noche', primary: '#111827', accent: '#22D3EE' },
-  { name: 'Vino', primary: '#5B1A2E', accent: '#F4B860' },
-  { name: 'Océano', primary: '#0B3D5C', accent: '#5EEAD4' },
-  { name: 'Cacao', primary: '#3E2723', accent: '#FFB74D' },
-  { name: 'Ciruela', primary: '#3B1F5C', accent: '#F472B6' },
-]
