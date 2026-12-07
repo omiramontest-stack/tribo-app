@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import { ANALYTICS_WIDGETS, type AnalyticsWidgetId } from '@/app/config/analyticsWidgets'
+import { computed } from 'vue'
+import { ANALYTICS_WIDGETS, type AnalyticsWidgetDef, type AnalyticsWidgetId } from '@/app/config/analyticsWidgets'
 import type { MoveDirection } from '@/app/composables/useAnalyticsDashboard'
 
 /**
@@ -9,6 +10,12 @@ import type { MoveDirection } from '@/app/composables/useAnalyticsDashboard'
  */
 const open = defineModel<boolean>({ required: true })
 const props = defineProps<{ widgets: readonly AnalyticsWidgetId[]; compareWithPrevious: boolean }>()
+
+/** Secciones de siempre visibles en esta vista (en su orden actual); en la de wallet no hay. */
+const classicWidgets = computed<AnalyticsWidgetDef[]>(() => props.widgets
+  .map(id => ANALYTICS_WIDGETS.find(w => w.id === id))
+  .filter((w): w is AnalyticsWidgetDef => !!w && w.kind === 'classic'))
+const optionalWidgets = computed(() => ANALYTICS_WIDGETS.filter(w => w.kind === 'optional'))
 const emit = defineEmits<{
   add: [id: AnalyticsWidgetId]
   remove: [id: AnalyticsWidgetId]
@@ -47,7 +54,7 @@ function toggle(id: AnalyticsWidgetId) {
         <header class="acp-head">
           <div>
             <h2 id="acp-title" class="acp-title">Personalizar analítica</h2>
-            <p class="acp-sub">Tu vista actual no cambia: lo que agregues aparece debajo. Solo lo ves tú.</p>
+            <p class="acp-sub">Agrega secciones y acomódalas como quieras (también arrastrándolas en el tablero). Solo lo ves tú.</p>
           </div>
           <button ref="closeButton" type="button" class="acp-close" aria-label="Cerrar" @click="open = false">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -63,9 +70,28 @@ function toggle(id: AnalyticsWidgetId) {
             <input type="checkbox" class="acp-switch" :checked="compareWithPrevious" @change="emit('compare', ($event.target as HTMLInputElement).checked)" />
           </label>
 
-          <p class="acp-section">Secciones</p>
+          <template v-if="classicWidgets.length">
+            <p class="acp-section">Secciones de siempre</p>
+            <ul class="acp-list">
+              <li v-for="widget in classicWidgets" :key="widget.id" class="acp-option acp-option--classic">
+                <span class="acp-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="widget.icon" />
+                </span>
+                <span class="acp-option-text">
+                  <span class="acp-option-title">{{ widget.title }}</span>
+                  <span class="acp-option-desc">{{ widget.description }}</span>
+                </span>
+                <span class="acp-order">
+                  <button type="button" :disabled="widgets.indexOf(widget.id) === 0" :aria-label="`Subir ${widget.title}`" @click="emit('move', widget.id, UP)">↑</button>
+                  <button type="button" :disabled="widgets.indexOf(widget.id) === widgets.length - 1" :aria-label="`Bajar ${widget.title}`" @click="emit('move', widget.id, DOWN)">↓</button>
+                </span>
+              </li>
+            </ul>
+          </template>
+
+          <p class="acp-section">Secciones que puedes agregar</p>
           <ul class="acp-list">
-            <li v-for="widget in ANALYTICS_WIDGETS" :key="widget.id" class="acp-option" :class="{ 'acp-option--on': isAdded(widget.id) }">
+            <li v-for="widget in optionalWidgets" :key="widget.id" class="acp-option" :class="{ 'acp-option--on': isAdded(widget.id) }">
               <span class="acp-icon" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="widget.icon" />
               </span>
@@ -89,7 +115,7 @@ function toggle(id: AnalyticsWidgetId) {
         </div>
 
         <footer class="acp-foot">
-          <button type="button" class="acp-reset" :disabled="!widgets.length && !compareWithPrevious" @click="emit('reset')">Volver a la vista clásica</button>
+          <button type="button" class="acp-reset" @click="emit('reset')">Volver a la vista clásica</button>
           <button type="button" class="acp-done" @click="open = false">Listo</button>
         </footer>
       </aside>
@@ -136,6 +162,7 @@ function toggle(id: AnalyticsWidgetId) {
 }
 .acp-option--on { border-color: var(--primary-mid); box-shadow: 0 0 0 1px var(--primary-mid) inset; }
 .acp-option--compare { cursor: pointer; }
+.acp-option--classic { background: var(--bg-page); }
 .acp-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--primary-light); color: var(--primary-text); flex-shrink: 0; }
 .acp-option-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .acp-option-title { font-size: 14px; font-weight: 700; color: var(--text-ink); }

@@ -8,13 +8,14 @@ import ListActivityUseCase from '@/application/analytics/useCase/ListActivityUse
 import type { AnalyticsDashboardRepository } from '@/domain/analytics/repository/AnalyticsDashboardRepository'
 import { AnalyticsDashboardHttpRepository } from '@/infrastructure/analytics/repository/AnalyticsDashboardHttpRepository'
 import {
-  GetAnalyticsSectionsUseCase, GetAnalyticsLayoutUseCase, SaveAnalyticsLayoutUseCase,
+  GetAnalyticsOverviewUseCase, GetAnalyticsSectionsUseCase, GetAnalyticsLayoutUseCase, SaveAnalyticsLayoutUseCase,
 } from '@/application/analytics/useCase/AnalyticsDashboardUseCases'
 
 export default new ContainerModule((bind: interfaces.Bind) => {
   bind<ActivityRepository>(analyticsTypes.activityRepository).to(ActivityHttpRepository)
   bind(analyticsTypes.listActivityUseCase).to(ListActivityUseCase)
   bind<AnalyticsDashboardRepository>(analyticsTypes.dashboardRepository).to(AnalyticsDashboardHttpRepository)
+  bind(analyticsTypes.getAnalyticsOverviewUseCase).to(GetAnalyticsOverviewUseCase)
   bind(analyticsTypes.getAnalyticsSectionsUseCase).to(GetAnalyticsSectionsUseCase)
   bind(analyticsTypes.getAnalyticsLayoutUseCase).to(GetAnalyticsLayoutUseCase)
   bind(analyticsTypes.saveAnalyticsLayoutUseCase).to(SaveAnalyticsLayoutUseCase)

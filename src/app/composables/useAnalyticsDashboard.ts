@@ -5,7 +5,10 @@ import { useOrganizationStore } from '@/app/stores/organization/OrganizationStor
 import { useToast } from '@/app/composables/useToast'
 import { parseApiError } from '@/app/composables/useApiError'
 import { moveItem } from '@/application/common/reorder'
-import { findAnalyticsWidget, isAnalyticsWidgetId, type AnalyticsWidgetId } from '@/app/config/analyticsWidgets'
+import {
+  CLASSIC_WIDGET_IDS, findAnalyticsWidget, isAnalyticsWidgetId, isClassicWidget, type AnalyticsWidgetId,
+} from '@/app/config/analyticsWidgets'
+import { effectiveWidgetOrder, replaceSubsetOrder } from '@/application/analytics/layoutOrder'
 import type UseCase from '@/application/common/useCase/UseCase'
 import type { DateRangeSelection } from '@/application/analytics/dateRange'
 import type { AnalyticsSectionsQuery } from '@/domain/analytics/repository/AnalyticsDashboardRepository'
@@ -19,13 +22,17 @@ export type MoveDirection = -1 | 1
 
 export interface AnalyticsDashboardOptions {
   range: Ref<DateRangeSelection>
-  /** Limita las secciones a una wallet (analítica de wallet). */
+  /**
+   * Limita las secciones a una wallet (analítica de wallet). Ahí no se muestran las
+   * secciones clásicas, que son de toda la organización.
+   */
   walletId?: string
 }
 
 /**
- * Tablero opcional de la analítica. La vista clásica no depende de esto: sin secciones
- * agregadas ni comparación no se hace ninguna consulta extra.
+ * Tablero de la analítica: secciones clásicas (siempre visibles, se pueden mover) y
+ * secciones opcionales que el usuario agrega. Sin personalizar se ve el orden de siempre
+ * y no se hace ninguna consulta extra.
  */
 export function useAnalyticsDashboard({ range, walletId }: AnalyticsDashboardOptions) {
   const orgStore = useOrganizationStore()
@@ -40,13 +47,22 @@ export function useAnalyticsDashboard({ range, walletId }: AnalyticsDashboardOpt
   const error = ref('')
   let generation = 0
 
-  /** Secciones agregadas que el panel conoce (ignora ids de versiones futuras). */
-  const widgets = computed<AnalyticsWidgetId[]>(() => layout.value.widgets.filter(isAnalyticsWidgetId))
+  const includeClassic = !walletId
+
+  /** Orden completo guardable (clásicas + agregadas), sin ids de versiones futuras. */
+  const fullOrder = computed<AnalyticsWidgetId[]>(() =>
+    effectiveWidgetOrder(layout.value.widgets, CLASSIC_WIDGET_IDS, isAnalyticsWidgetId))
+
+  /** Lo que se muestra en esta vista y en este orden. */
+  const widgets = computed<AnalyticsWidgetId[]>(() =>
+    includeClassic ? fullOrder.value : fullOrder.value.filter(id => !isClassicWidget(id)))
+
+  const optionalWidgets = computed(() => fullOrder.value.filter(id => !isClassicWidget(id)))
   const compareWithPrevious = computed(() => layout.value.compareWithPrevious)
-  const isCustomized = computed(() => widgets.value.length > 0 || compareWithPrevious.value)
+  const isCustomized = computed(() => optionalWidgets.value.length > 0 || compareWithPrevious.value)
 
   const requiredSections = computed<AnalyticsSectionId[]>(() => {
-    const needed = new Set<AnalyticsSectionId>(widgets.value.flatMap(id => [...findAnalyticsWidget(id).requires]))
+    const needed = new Set<AnalyticsSectionId>(optionalWidgets.value.flatMap(id => [...findAnalyticsWidget(id).requires]))
     if (compareWithPrevious.value) needed.add('comparison')
     return [...needed].sort()
   })
@@ -100,33 +116,36 @@ export function useAnalyticsDashboard({ range, walletId }: AnalyticsDashboardOpt
     }
   }
 
+  /** Guarda siempre el orden completo (así el orden de las clásicas queda explícito). */
+  function persistOrder(order: AnalyticsWidgetId[]) {
+    if (order.join() === fullOrder.value.join()) return
+    void updateLayout({ ...layout.value, widgets: order })
+  }
+
   function addWidget(id: AnalyticsWidgetId) {
-    if (widgets.value.includes(id)) return
-    void updateLayout({ ...layout.value, widgets: [...layout.value.widgets, id] })
+    if (fullOrder.value.includes(id)) return
+    persistOrder([...fullOrder.value, id])
   }
 
+  /** Solo las secciones opcionales se pueden quitar; las clásicas solo se mueven. */
   function removeWidget(id: AnalyticsWidgetId) {
-    void updateLayout({ ...layout.value, widgets: layout.value.widgets.filter(w => w !== id) })
+    if (isClassicWidget(id)) return
+    persistOrder(fullOrder.value.filter(w => w !== id))
   }
 
-  function persistOrder(widgetsInOrder: string[]) {
-    if (widgetsInOrder.join() === layout.value.widgets.join()) return
-    void updateLayout({ ...layout.value, widgets: widgetsInOrder })
+  /** Reordena lo visible; en la vista de wallet no desacomoda las clásicas del tablero general. */
+  function reorderVisible(nextVisible: AnalyticsWidgetId[]) {
+    persistOrder(includeClassic ? nextVisible : replaceSubsetOrder(fullOrder.value, nextVisible))
   }
 
   function moveWidget(id: AnalyticsWidgetId, direction: MoveDirection) {
-    const list = layout.value.widgets
-    const from = list.indexOf(id)
-    persistOrder(moveItem(list, from, from + direction))
+    const from = widgets.value.indexOf(id)
+    reorderVisible(moveItem(widgets.value, from, from + direction))
   }
 
-  /**
-   * Coloca `id` en el lugar de `targetId` (arrastrar y soltar). Se usan ids y no índices
-   * porque el layout guardado puede tener secciones que esta versión del panel no muestra.
-   */
+  /** Coloca `id` en el lugar de `targetId` (arrastrar y soltar). */
   function reorderWidget(id: AnalyticsWidgetId, targetId: AnalyticsWidgetId) {
-    const list = layout.value.widgets
-    persistOrder(moveItem(list, list.indexOf(id), list.indexOf(targetId)))
+    reorderVisible(moveItem(widgets.value, widgets.value.indexOf(id), widgets.value.indexOf(targetId)))
   }
 
   function setCompareWithPrevious(enabled: boolean) {
@@ -145,7 +164,7 @@ export function useAnalyticsDashboard({ range, walletId }: AnalyticsDashboardOpt
   )
 
   return {
-    layout, widgets, compareWithPrevious, isCustomized, sections, loading, error,
+    layout, widgets, optionalWidgets, compareWithPrevious, isCustomized, sections, loading, error,
     addWidget, removeWidget, moveWidget, reorderWidget, setCompareWithPrevious, resetToClassic, reload: loadSections,
   }
 }
