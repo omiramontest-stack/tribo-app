@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ResolvedTheme } from '@/domain/wallet/entities/WalletTheme'
+import { SOCIAL_NETWORKS } from '@/app/config/socialNetworks'
+import { socialDisplayName, socialProfileUrl } from '@/domain/wallet/socialProfiles'
 
 const props = defineProps<{
   back: ResolvedTheme['back']
 }>()
 
+/** Redes configuradas, con su enlace al perfil. */
+const socials = computed(() => SOCIAL_NETWORKS.flatMap((n) => {
+  const handle = props.back[n.id]
+  return handle ? [{ id: n.id, icon: n.icon, url: socialProfileUrl(n.id, handle), name: socialDisplayName(handle) }] : []
+}))
+
 const hasAny = computed(() =>
-  !!(props.back.website || props.back.phone || props.back.address || props.back.instagram),
+  !!(props.back.website || props.back.phone || props.back.address || socials.value.length),
 )
 </script>
 
@@ -49,18 +57,15 @@ const hasAny = computed(() =>
     </p>
 
     <a
-      v-if="back.instagram"
-      :href="`https://instagram.com/${back.instagram}`"
+      v-for="social in socials"
+      :key="social.id"
+      :href="social.url"
       target="_blank"
       rel="noopener"
       class="flex items-center gap-2.5 text-sm text-white/80 hover:text-white transition-colors"
     >
-      <svg class="w-4 h-4 shrink-0 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <rect x="2" y="2" width="20" height="20" rx="5" ry="5"/>
-        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/>
-        <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
-      </svg>
-      @{{ back.instagram }}
+      <svg class="w-4 h-4 shrink-0 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" v-html="social.icon" />
+      {{ social.name }}
     </a>
   </div>
 </template>

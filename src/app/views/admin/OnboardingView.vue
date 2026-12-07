@@ -8,6 +8,9 @@ import { useWalletCreateModal } from '@/app/composables/useWalletCreateModal'
 import { COUNTRIES } from '@/app/config/countries'
 import { BRAND_PALETTES, INDUSTRIES } from '@/app/config/industries'
 import { getStampIcon } from '@/app/config/stampIcons'
+import { SOCIAL_NETWORKS } from '@/app/config/socialNetworks'
+import { ADD_CUSTOMER_TOUR, TOUR_QUERY_PARAM } from '@/app/config/tours'
+import { MAX_SOCIAL_HANDLE_LENGTH, normalizeSocialHandle, socialDisplayName } from '@/domain/wallet/socialProfiles'
 import { walletTypeConfig } from '@/app/config/walletTypeConfig'
 import {
   FIRST_CARD_MAX_STAMPS, FIRST_CARD_MIN_STAMPS, FIRST_CASHBACK_MAX_PERCENT, FIRST_CASHBACK_MIN_PERCENT,
@@ -62,6 +65,12 @@ const previewRules = computed<FirstWalletRules>(() => {
 })
 const currentType = computed(() => TYPE_OPTIONS.find(t => t.value === wizard.form.walletType) ?? TYPE_OPTIONS[0])
 const currentIcon = computed(() => getStampIcon(wizard.form.stampIcon))
+
+/** Redes ya escritas: se muestran bajo la vista previa ("en el reverso"). */
+const filledSocials = computed(() => SOCIAL_NETWORKS.flatMap((n) => {
+  const handle = normalizeSocialHandle(wizard.form.socials[n.id])
+  return handle ? [{ id: n.id, icon: n.icon, name: socialDisplayName(handle) }] : []
+}))
 
 const cashbackExample = computed(() => {
   const currency = wizard.walletRules.value.type === 'cashback' ? wizard.walletRules.value.currency : 'MXN'
@@ -130,7 +139,8 @@ function goToPanel(createWallet = false) {
 }
 
 function goToFirstWallet() {
-  if (wizard.createdWalletId.value) router.push({ name: 'WalletDetail', params: { id: wizard.createdWalletId.value } })
+  if (!wizard.createdWalletId.value) return
+  router.push({ name: 'WalletDetail', params: { id: wizard.createdWalletId.value }, query: { [TOUR_QUERY_PARAM]: ADD_CUSTOMER_TOUR.id } })
 }
 
 function isCurrent(step: WizardStep) {
@@ -257,6 +267,27 @@ function isCurrent(step: WizardStep) {
               <div class="ob-custom-colors">
                 <label class="ob-color"><input v-model="wizard.form.primaryColor" type="color" /> Fondo</label>
                 <label class="ob-color"><input v-model="wizard.form.accentColor" type="color" /> Acento</label>
+              </div>
+            </fieldset>
+
+            <fieldset class="ob-field">
+              <legend class="ob-label">Redes sociales <span class="ob-optional">(opcional)</span></legend>
+              <span class="ob-hint">Aparecen en el reverso de tu wallet para que tus clientes te sigan.</span>
+              <div class="ob-socials">
+                <label v-for="network in SOCIAL_NETWORKS" :key="network.id" class="ob-social">
+                  <svg class="ob-social-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" v-html="network.icon" />
+                  <span class="sr-only">{{ network.label }}</span>
+                  <input
+                    v-model="wizard.form.socials[network.id]"
+                    class="ob-input ob-input--social"
+                    type="text"
+                    :maxlength="MAX_SOCIAL_HANDLE_LENGTH"
+                    :placeholder="`${network.label}: ${network.placeholder}`"
+                    autocapitalize="none"
+                    autocorrect="off"
+                    spellcheck="false"
+                  />
+                </label>
               </div>
             </fieldset>
           </div>
@@ -445,6 +476,12 @@ function isCurrent(step: WizardStep) {
             />
           </div>
         </div>
+        <TransitionGroup v-if="filledSocials.length" name="ob-pop-list" tag="ul" class="ob-back-socials" aria-label="En el reverso de tu wallet">
+          <li v-for="social in filledSocials" :key="social.id" class="ob-back-social">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" v-html="social.icon" />
+            {{ social.name }}
+          </li>
+        </TransitionGroup>
         <ul class="ob-perks">
           <li>📱 En Apple Wallet y Google Wallet</li>
           <li>⚡ Sin descargar ninguna app</li>
@@ -529,6 +566,17 @@ function isCurrent(step: WizardStep) {
 .ob-stepper span { min-width: 96px; text-align: center; font-size: 15px; font-weight: 700; color: var(--text-ink); }
 
 .ob-hint { font-size: 12.5px; color: var(--text-muted); line-height: 1.45; }
+
+/* Redes sociales */
+.ob-socials { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.ob-social { position: relative; display: flex; align-items: center; }
+.ob-social-icon { position: absolute; left: 13px; color: var(--text-faint); pointer-events: none; transition: color 0.15s; }
+.ob-social:focus-within .ob-social-icon { color: var(--primary-mid); }
+.ob-input--social { width: 100%; padding-left: 40px; font-size: 14px; }
+.ob-back-socials { list-style: none; margin: -8px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.ob-back-social { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.2); color: #fff; font-size: 12px; font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-pop-list-enter-active { transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.2, 1.3, 0.4, 1); }
+.ob-pop-list-enter-from { opacity: 0; transform: scale(0.8); }
 
 /* Tipo de wallet */
 .ob-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

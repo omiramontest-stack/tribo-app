@@ -34,6 +34,8 @@ export function resolveTheme(
       phone: overrides?.back?.phone ?? null,
       address: overrides?.back?.address ?? null,
       instagram: overrides?.back?.instagram ?? null,
+      facebook: overrides?.back?.facebook ?? null,
+      tiktok: overrides?.back?.tiktok ?? null,
     },
   }
 }

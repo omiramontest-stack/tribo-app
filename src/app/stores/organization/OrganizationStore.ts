@@ -64,14 +64,16 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
   const initialized = computed(() => state._initialized)
   const loadingOrgs = computed(() => state._loadingOrgs)
   const hasOrganization = computed(() => state._initialized && state._organizations.length > 0)
-  const currentOrgRole = computed(() => state._currentOrgRole)
-  const isOwner = computed(() => state._currentOrgRole === 'owner')
 
   const activeOrg = computed<Organization | null>(() => {
     if (!state._organizations.length) return null
     const saved = state._organizations.find((o) => o.id === state._activeOrgId)
     return saved ?? state._organizations[0]
   })
+
+  /** Rol en el negocio activo: el que envía la API; el token solo como respaldo. */
+  const currentOrgRole = computed(() => activeOrg.value?.role ?? state._currentOrgRole)
+  const isOwner = computed(() => currentOrgRole.value === 'owner')
 
   const activeOrgId = computed(() => activeOrg.value?.id ?? null)
 

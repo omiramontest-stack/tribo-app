@@ -1,5 +1,6 @@
 import type { RouteLocationRaw } from 'vue-router'
 import type { OnboardingStepId } from '@/domain/onboarding/OnboardingProgress'
+import { ADD_CUSTOMER_TOUR, TOUR_QUERY_PARAM } from '@/app/config/tours'
 
 /**
  * Contenido de la guía "Primeros pasos": qué hacer, cómo hacerlo y a dónde llevar.
@@ -17,8 +18,11 @@ export interface OnboardingStepDef {
   target: (ctx: { firstWalletId: string | null }) => RouteLocationRaw | 'createWallet'
 }
 
-const walletOrList = (id: string | null, name: string): RouteLocationRaw =>
-  id ? { name, params: { id } } : { name: 'Wallets' }
+const walletOrList = (id: string | null, name: string, query?: Record<string, string>): RouteLocationRaw =>
+  id ? { name, params: { id }, query } : { name: 'Wallets' }
+
+/** Abre la wallet con el tour de cómo agregar a un cliente. */
+const ADD_CUSTOMER_TOUR_QUERY = { [TOUR_QUERY_PARAM]: ADD_CUSTOMER_TOUR.id }
 
 export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
   {
@@ -35,7 +39,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
     why: 'Cada cliente tiene su propio pase con su progreso.',
     how: ['Abre tu wallet.', 'Toca "Generar pase" y escribe su nombre y teléfono.', 'Puedes probar contigo mismo primero.'],
     actionLabel: 'Generar pase',
-    target: ({ firstWalletId }) => walletOrList(firstWalletId, 'WalletDetail'),
+    target: ({ firstWalletId }) => walletOrList(firstWalletId, 'WalletDetail', ADD_CUSTOMER_TOUR_QUERY),
   },
   {
     id: 'sharePass',

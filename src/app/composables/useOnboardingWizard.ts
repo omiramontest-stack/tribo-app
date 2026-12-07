@@ -6,6 +6,7 @@ import type { Organization } from '@/domain/organization/entities/Organization'
 import { COUNTRIES, currencyForCountry } from '@/app/config/countries'
 import { BRAND_PALETTES, findIndustry, INDUSTRIES } from '@/app/config/industries'
 import { STAMP_ICONS } from '@/app/config/stampIcons'
+import type { SocialNetwork } from '@/domain/wallet/socialProfiles'
 import {
   buildFirstWalletDto, buildFirstWalletRules, cycleItem, firstWalletNeedsReward,
   FIRST_CARD_DEFAULT_STAMPS, FIRST_CASHBACK_DEFAULT_PERCENT, FIRST_POINTS_DEFAULT_THRESHOLD, FIRST_WALLET_TYPES,
@@ -51,6 +52,7 @@ export function useOnboardingWizard() {
     stampIcon: DEFAULT_STAMP_ICON,
     pointsThreshold: FIRST_POINTS_DEFAULT_THRESHOLD,
     cashbackPercent: FIRST_CASHBACK_DEFAULT_PERCENT,
+    socials: { instagram: '', facebook: '', tiktok: '' } as Record<SocialNetwork, string>,
   })
 
   const industry = computed(() => findIndustry(form.industry))
@@ -94,6 +96,7 @@ export function useOnboardingWizard() {
     pointsThreshold: form.pointsThreshold,
     cashbackPercent: form.cashbackPercent,
     currency: currencyForCountry(form.countryCode),
+    socials: form.socials,
   }))
   /** Reglas de la wallet tal como se crearán (alimentan la vista previa en vivo). */
   const walletRules = computed(() => buildFirstWalletRules(walletInput.value))
