@@ -1,9 +1,21 @@
 import { inject, injectable } from 'inversify'
 
 import analyticsTypes from '@/infrastructure/analytics/di/types'
-import type { AnalyticsDashboardRepository, AnalyticsSectionsQuery } from '@/domain/analytics/repository/AnalyticsDashboardRepository'
+import type {
+  AnalyticsDashboardRepository, AnalyticsOverviewQuery, AnalyticsSectionsQuery,
+} from '@/domain/analytics/repository/AnalyticsDashboardRepository'
+import type { AnalyticsOverview } from '@/domain/analytics/entities/AnalyticsOverview'
 import type { AnalyticsLayout, AnalyticsSectionsData } from '@/domain/analytics/entities/AnalyticsSections'
 import type UseCase from '@/application/common/useCase/UseCase'
+
+@injectable()
+export class GetAnalyticsOverviewUseCase implements UseCase<AnalyticsOverviewQuery, AnalyticsOverview> {
+  constructor(@inject(analyticsTypes.dashboardRepository) private readonly _repo: AnalyticsDashboardRepository) {}
+
+  run(query: AnalyticsOverviewQuery): Promise<AnalyticsOverview> {
+    return this._repo.getOverview(query)
+  }
+}
 
 @injectable()
 export class GetAnalyticsSectionsUseCase implements UseCase<AnalyticsSectionsQuery, AnalyticsSectionsData> {

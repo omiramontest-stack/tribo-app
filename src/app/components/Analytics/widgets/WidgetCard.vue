@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** Contenedor común de las secciones opcionales del tablero. */
-defineProps<{
+/** Contenedor común de las secciones del tablero. */
+withDefaults(defineProps<{
   title: string
   subtitle?: string
   icon: string
@@ -11,7 +11,9 @@ defineProps<{
   draggable?: boolean
   /** id del asa, para devolverle el foco después de moverla con el teclado. */
   handleId?: string
-}>()
+  /** Las secciones clásicas se pueden mover pero no quitar. */
+  removable?: boolean
+}>(), { removable: true })
 const emit = defineEmits<{
   remove: []
   dragStart: [event: PointerEvent]
@@ -47,7 +49,8 @@ const SKELETON_LINES = 3
         <h3 class="wc-title">{{ title }}</h3>
         <p v-if="subtitle" class="wc-sub">{{ subtitle }}</p>
       </div>
-      <button type="button" class="wc-remove" :title="`Quitar ${title}`" :aria-label="`Quitar ${title}`" @click="emit('remove')">
+      <slot name="actions" />
+      <button v-if="removable" type="button" class="wc-remove" :title="`Quitar ${title}`" :aria-label="`Quitar ${title}`" @click="emit('remove')">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>
     </header>

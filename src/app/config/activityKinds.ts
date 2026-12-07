@@ -73,3 +73,27 @@ export type ActivityFilterGroupId = ActivityFilterGroup['id']
 export function typesForGroups(groupIds: readonly ActivityFilterGroupId[]): ActivityEventType[] {
   return ACTIVITY_FILTER_GROUPS.filter(g => groupIds.includes(g.id)).flatMap(g => [...g.types])
 }
+
+/** Nombre en plural de cada tipo de evento (para conteos: "12 sellos agregados"). */
+export const ACTIVITY_TYPE_LABELS: Record<ActivityEventType, string> = {
+  pass_created: 'Pases creados',
+  pass_deleted: 'Pases eliminados',
+  link_sent: 'Enlaces enviados',
+  stamp_added: 'Sellos agregados',
+  stamp_redeemed: 'Premios de sellos',
+  points_added: 'Puntos agregados',
+  points_redeemed: 'Premios de puntos',
+  cashback_added: 'Cashback acumulado',
+  cashback_redeemed: 'Cashback canjeado',
+  membership_renewed: 'Membresías renovadas',
+  daypass_scanned: 'Day Pass validados',
+  bundle_used: 'Usos de paquete',
+  giftcard_credited: 'Cargas a gift card',
+  giftcard_redeemed: 'Consumos de gift card',
+  coupon_redeemed: 'Cupones canjeados',
+  wallet_upgraded: 'Subidas de nivel',
+}
+
+export function isActivityEventType(value: string): value is ActivityEventType {
+  return value in ACTIVITY_TYPE_LABELS
+}
