@@ -4,6 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import { ApiError } from '@/infrastructure/http/ApiClient'
 import { LEGAL_VERSION } from '@/app/config/legal'
+import LoginShowcase from '@/app/components/Auth/LoginShowcase.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -14,12 +15,28 @@ const tab = ref<Tab>('login')
 const loading = ref(false)
 const error = ref(route.query.error === 'google_auth_failed' ? 'El enlace de Google expiró o ya fue usado. Intenta de nuevo.' : '')
 
+const MIN_PASSWORD_LENGTH = 8
+const TABS: readonly { id: Tab; label: string }[] = [
+  { id: 'login', label: 'Iniciar sesión' },
+  { id: 'register', label: 'Crear cuenta' },
+]
+
+const showPassword = ref(false)
+/** Cambia en cada error para volver a disparar la animación de "sacudida". */
+const errorKey = ref(0)
+
 const loginForm = reactive({ email: '', password: '' })
 const registerForm = reactive({ email: '', password: '', acceptLegal: false })
 
 function switchTab(t: Tab) {
   tab.value = t
   error.value = ''
+  showPassword.value = false
+}
+
+function setError(message: string) {
+  error.value = message
+  errorKey.value++
 }
 
 async function handleLogin() {
@@ -30,9 +47,9 @@ async function handleLogin() {
     await router.push({ name: 'Dashboard' })
   } catch (e) {
     if (e instanceof ApiError && e.status === 429) {
-      error.value = 'Demasiados intentos. Espera unos minutos e intenta de nuevo.'
+      setError('Demasiados intentos. Espera unos minutos e intenta de nuevo.')
     } else {
-      error.value = 'Credenciales incorrectas'
+      setError('Correo o contraseña incorrectos')
     }
   } finally {
     loading.value = false
@@ -52,7 +69,7 @@ async function handleRegister() {
     await router.push({ name: 'Onboarding' })
   } catch (e: unknown) {
     const body = (e as { body?: { error?: string } })?.body
-    error.value = body?.error === 'EMAIL_TAKEN' ? 'Este email ya está registrado' : 'Error al crear la cuenta'
+    setError(body?.error === 'EMAIL_TAKEN' ? 'Este email ya está registrado' : 'Error al crear la cuenta')
   } finally {
     loading.value = false
   }
@@ -61,224 +78,153 @@ async function handleRegister() {
 function handleGoogle() {
   window.location.href = `${import.meta.env.VITE_API_URL}/auth/google`
 }
-
-const features = [
-  { label: 'Sellos & Membresía',        icon: 'M3 11a4 4 0 014-4h2a4 4 0 014 4M7 11V7m10 4V7M3 11h18v10a2 2 0 01-2 2H5a2 2 0 01-2-2z' },
-  { label: 'Wallets sin código',         icon: 'M12 1v6m0 6v4M4.22 4.22l4.24 4.24m3.08 3.08l4.24 4.24M1 12h6m6 0h4M4.22 19.78l4.24-4.24m3.08-3.08l4.24-4.24' },
-  { label: 'Análisis en tiempo real',    icon: 'M3 3v18h18M9 17V9m4 8v-5m4 5V5' },
-  { label: 'QR instantáneo',             icon: 'M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h-2zM19 15v2M17 19h4M19 19v2' },
-]
 </script>
 
 <template>
-  <div class="login-root">
-
-    <!-- ── Hero ────────────────────────────────────────────── -->
-    <div class="login-hero">
-      <!-- dot pattern -->
-      <div class="hero-dots" />
-
-      <div style="position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%;">
-
-        <!-- Logo -->
-        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 52px;">
-          <svg width="28" height="28" viewBox="0 0 40 40" fill="none">
-            <line x1="10" y1="28" x2="30" y2="28" stroke="var(--amber)" stroke-width="2"/>
-            <line x1="10" y1="28" x2="20" y2="10" stroke="var(--amber)" stroke-width="2"/>
-            <line x1="20" y1="10" x2="30" y2="28" stroke="var(--amber)" stroke-width="2"/>
-            <circle cx="20" cy="10" r="3.5" fill="var(--amber)"/>
-            <circle cx="10" cy="28" r="3.5" fill="var(--amber)"/>
-            <circle cx="30" cy="28" r="3.5" fill="var(--amber)"/>
-          </svg>
-          <span style="font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: #fff;">
-            trib<span style="color: var(--amber);">o</span>
-          </span>
-        </div>
-
-        <!-- Copy -->
-        <div style="flex: 1;">
-          <h1 style="font-size: 34px; font-weight: 800; line-height: 1.2; margin-bottom: 14px; letter-spacing: -0.01em; color: #fff;">
-            Conecta con<br>tu negocio
-          </h1>
-          <p style="font-size: 14px; line-height: 1.65; color: rgba(255,255,255,0.85); max-width: 340px; margin-bottom: 36px;">
-            Gestiona wallets, campañas y notificaciones push. Convierte escaneos en ventas reales.
-          </p>
-
-          <!-- Features -->
-          <div style="display: flex; flex-direction: column; gap: 14px;">
-            <div
-              v-for="f in features"
-              :key="f.label"
-              style="display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 600; color: rgba(255,255,255,0.9);"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path :d="f.icon"/>
-              </svg>
-              {{ f.label }}
-            </div>
-          </div>
-        </div>
-
-        <!-- Testimonial -->
-        <div style="font-size: 12px; color: rgba(255,255,255,0.8);">
-          <div style="font-weight: 700; margin-bottom: 7px;">☕ Café Luna</div>
-          <blockquote style="font-style: italic; border-left: 3px solid var(--amber); padding-left: 12px; line-height: 1.55; margin: 0;">
-            "Pasamos de 100 a 312 clientes activos en 2 meses. El equipo Tribo es increíble."
-          </blockquote>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── Form side ──────────────────────────────────────── -->
-    <div class="login-form-side">
-
-      <!-- Mobile-only logo -->
-      <div class="mobile-logo">
-        <svg width="24" height="24" viewBox="0 0 40 40" fill="none">
+  <div class="lg">
+    <!-- ── Vitrina animada ─────────────────────────────────── -->
+    <aside class="lg-hero" aria-label="Tribo">
+      <div class="lg-hero-logo">
+        <svg width="28" height="28" viewBox="0 0 40 40" fill="none" aria-hidden="true">
           <line x1="10" y1="28" x2="30" y2="28" stroke="var(--amber)" stroke-width="2"/>
           <line x1="10" y1="28" x2="20" y2="10" stroke="var(--amber)" stroke-width="2"/>
           <line x1="20" y1="10" x2="30" y2="28" stroke="var(--amber)" stroke-width="2"/>
-          <circle cx="20" cy="10" r="3.5" fill="var(--amber)"/>
-          <circle cx="10" cy="28" r="3.5" fill="var(--amber)"/>
-          <circle cx="30" cy="28" r="3.5" fill="var(--amber)"/>
+          <circle cx="20" cy="10" r="3.5" fill="var(--amber)"/><circle cx="10" cy="28" r="3.5" fill="var(--amber)"/><circle cx="30" cy="28" r="3.5" fill="var(--amber)"/>
         </svg>
-        <span style="font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-ink);">
-          trib<span style="color: var(--amber);">o</span>
-        </span>
+        <span>trib<span class="lg-o">o</span></span>
+      </div>
+      <LoginShowcase />
+    </aside>
+
+    <!-- ── Formulario ──────────────────────────────────────── -->
+    <main class="lg-side">
+      <div class="lg-mobile-band" aria-hidden="true">
+        <span class="lg-band-orb lg-band-orb--a" /><span class="lg-band-orb lg-band-orb--b" />
       </div>
 
-      <div class="login-form-card">
+      <div class="lg-card">
+        <div class="lg-card-logo">
+          <svg width="26" height="26" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <line x1="10" y1="28" x2="30" y2="28" stroke="var(--amber)" stroke-width="2"/>
+            <line x1="10" y1="28" x2="20" y2="10" stroke="var(--amber)" stroke-width="2"/>
+            <line x1="20" y1="10" x2="30" y2="28" stroke="var(--amber)" stroke-width="2"/>
+            <circle cx="20" cy="10" r="3.5" fill="var(--amber)"/><circle cx="10" cy="28" r="3.5" fill="var(--amber)"/><circle cx="30" cy="28" r="3.5" fill="var(--amber)"/>
+          </svg>
+          <span>trib<span class="lg-o">o</span></span>
+        </div>
 
-        <!-- Tabs -->
-        <div style="display: flex; gap: 2px; padding: 4px; background: var(--bg-surface); border-radius: 10px; margin-bottom: 28px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <header class="lg-head">
+          <Transition name="lg-swap" mode="out-in">
+            <div :key="tab">
+              <h1 class="lg-title">{{ tab === 'login' ? 'Bienvenido de vuelta 👋' : 'Crea tu cuenta gratis ✨' }}</h1>
+              <p class="lg-sub">
+                {{ tab === 'login'
+                  ? 'Entra para ver cómo va tu programa de lealtad.'
+                  : '14 días de prueba para lanzar tu programa de lealtad.' }}
+              </p>
+            </div>
+          </Transition>
+        </header>
+
+        <!-- Tabs con indicador deslizante -->
+        <div class="lg-tabs" role="tablist" aria-label="Acceso" :data-active="tab">
+          <span class="lg-tabs-pill" aria-hidden="true" />
           <button
-            v-for="t in [{ id: 'login', label: 'Iniciar sesión' }, { id: 'register', label: 'Crear cuenta' }]"
+            v-for="t in TABS"
             :key="t.id"
-            class="tab-btn"
-            :style="tab === t.id
-              ? 'background: var(--primary); color: #fff;'
-              : 'background: transparent; color: var(--text-muted);'"
-            @click="switchTab(t.id as Tab)"
+            type="button"
+            role="tab"
+            class="lg-tab"
+            :class="{ 'lg-tab--on': tab === t.id }"
+            :aria-selected="tab === t.id"
+            @click="switchTab(t.id)"
           >
             {{ t.label }}
           </button>
         </div>
 
-        <!-- Login form -->
-        <form v-if="tab === 'login'" class="auth-form" @submit.prevent="handleLogin">
-          <div>
-            <label class="field-label">Email</label>
-            <input
-              v-model="loginForm.email"
-              type="email"
-              required
-              placeholder="admin@negocio.com"
-              autocomplete="email"
-              autocapitalize="none"
-              autocorrect="off"
-              spellcheck="false"
-              class="field-input"
-              @focus="(e) => { (e.target as HTMLInputElement).style.borderColor = 'var(--amber)'; (e.target as HTMLInputElement).style.boxShadow = '0 0 0 3px var(--amber-bg)'; }"
-              @blur="(e) => { (e.target as HTMLInputElement).style.borderColor = 'var(--border)'; (e.target as HTMLInputElement).style.boxShadow = 'none'; }"
-            />
-          </div>
-          <div>
-            <label class="field-label">Contraseña</label>
-            <input
-              v-model="loginForm.password"
-              type="password"
-              required
-              placeholder="••••••••"
-              autocomplete="current-password"
-              class="field-input"
-              @focus="(e) => { (e.target as HTMLInputElement).style.borderColor = 'var(--amber)'; (e.target as HTMLInputElement).style.boxShadow = '0 0 0 3px var(--amber-bg)'; }"
-              @blur="(e) => { (e.target as HTMLInputElement).style.borderColor = 'var(--border)'; (e.target as HTMLInputElement).style.boxShadow = 'none'; }"
-            />
-          </div>
+        <Transition name="lg-swap" mode="out-in">
+          <!-- Login -->
+          <form v-if="tab === 'login'" key="login" class="lg-form" @submit.prevent="handleLogin">
+            <label class="lg-field">
+              <span class="lg-label">Email</span>
+              <span class="lg-control">
+                <svg class="lg-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M22 7l-10 6L2 7"/></svg>
+                <input v-model="loginForm.email" type="email" required placeholder="admin@negocio.com" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" class="lg-input" />
+              </span>
+            </label>
+            <label class="lg-field">
+              <span class="lg-label-row">
+                <span class="lg-label">Contraseña</span>
+                <button type="button" class="lg-link" @click="router.push({ name: 'ForgotPassword' })">¿La olvidaste?</button>
+              </span>
+              <span class="lg-control">
+                <svg class="lg-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+                <input v-model="loginForm.password" :type="showPassword ? 'text' : 'password'" required placeholder="••••••••" autocomplete="current-password" class="lg-input" />
+                <button type="button" class="lg-eye" :aria-label="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'" :aria-pressed="showPassword" @click="showPassword = !showPassword">
+                  <svg v-if="!showPassword" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0112 19c-7 0-11-7-11-7a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 7 11 7a18.5 18.5 0 01-2.16 3.19M1 1l22 22"/></svg>
+                </button>
+              </span>
+            </label>
 
-          <div v-if="error" style="font-size: 12px; color: var(--danger); padding: 8px 12px; background: var(--danger-bg); border-radius: 8px;">
-            {{ error }}
-          </div>
+            <p v-if="error" :key="errorKey" class="lg-error" role="alert">{{ error }}</p>
 
-          <button type="submit" :disabled="loading" class="btn-primary" :class="{ 'btn-loading': loading }">
-            {{ loading ? 'Entrando...' : 'Iniciar sesión' }}
-          </button>
-
-          <div style="text-align: center;">
-            <button
-              type="button"
-              style="background: none; border: none; cursor: pointer; font-size: 12.5px; color: var(--text-muted); font-family: inherit; padding: 0; transition: color 0.15s;"
-              @click="router.push({ name: 'ForgotPassword' })"
-              @mouseenter="($event.target as HTMLElement).style.color = 'var(--primary)'"
-              @mouseleave="($event.target as HTMLElement).style.color = 'var(--text-muted)'"
-            >
-              ¿Olvidaste tu contraseña?
+            <button type="submit" :disabled="loading" class="lg-btn">
+              <span v-if="loading" class="lg-spinner" aria-hidden="true" />
+              <span>{{ loading ? 'Entrando…' : 'Iniciar sesión' }}</span>
+              <svg v-if="!loading" class="lg-btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </button>
-          </div>
-        </form>
+          </form>
 
-        <!-- Register form -->
-        <form v-else class="auth-form" @submit.prevent="handleRegister">
-          <div>
-            <label class="field-label">Email</label>
-            <input
-              v-model="registerForm.email"
-              type="email"
-              required
-              placeholder="admin@negocio.com"
-              autocomplete="email"
-              autocapitalize="none"
-              autocorrect="off"
-              spellcheck="false"
-              class="field-input"
-              @focus="(e) => { (e.target as HTMLInputElement).style.borderColor = 'var(--amber)'; (e.target as HTMLInputElement).style.boxShadow = '0 0 0 3px var(--amber-bg)'; }"
-              @blur="(e) => { (e.target as HTMLInputElement).style.borderColor = 'var(--border)'; (e.target as HTMLInputElement).style.boxShadow = 'none'; }"
-            />
-          </div>
-          <div>
-            <label class="field-label">Contraseña</label>
-            <input
-              v-model="registerForm.password"
-              type="password"
-              required
-              minlength="8"
-              placeholder="Mínimo 8 caracteres"
-              autocomplete="new-password"
-              class="field-input"
-              @focus="(e) => { (e.target as HTMLInputElement).style.borderColor = 'var(--amber)'; (e.target as HTMLInputElement).style.boxShadow = '0 0 0 3px var(--amber-bg)'; }"
-              @blur="(e) => { (e.target as HTMLInputElement).style.borderColor = 'var(--border)'; (e.target as HTMLInputElement).style.boxShadow = 'none'; }"
-            />
-          </div>
+          <!-- Registro -->
+          <form v-else key="register" class="lg-form" @submit.prevent="handleRegister">
+            <label class="lg-field">
+              <span class="lg-label">Email</span>
+              <span class="lg-control">
+                <svg class="lg-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M22 7l-10 6L2 7"/></svg>
+                <input v-model="registerForm.email" type="email" required placeholder="admin@negocio.com" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" class="lg-input" />
+              </span>
+            </label>
+            <label class="lg-field">
+              <span class="lg-label">Contraseña</span>
+              <span class="lg-control">
+                <svg class="lg-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+                <input v-model="registerForm.password" :type="showPassword ? 'text' : 'password'" required :minlength="MIN_PASSWORD_LENGTH" :placeholder="`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`" autocomplete="new-password" class="lg-input" />
+                <button type="button" class="lg-eye" :aria-label="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'" :aria-pressed="showPassword" @click="showPassword = !showPassword">
+                  <svg v-if="!showPassword" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0112 19c-7 0-11-7-11-7a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 7 11 7a18.5 18.5 0 01-2.16 3.19M1 1l22 22"/></svg>
+                </button>
+              </span>
+              <span class="lg-meter" aria-hidden="true">
+                <span class="lg-meter-fill" :style="{ width: `${Math.min(100, (registerForm.password.length / MIN_PASSWORD_LENGTH) * 100)}%` }" :class="{ 'lg-meter-fill--ok': registerForm.password.length >= MIN_PASSWORD_LENGTH }" />
+              </span>
+            </label>
 
-          <label class="legal-check">
-            <input v-model="registerForm.acceptLegal" type="checkbox" required />
-            <span>
-              Acepto los
-              <RouterLink :to="{ name: 'Terms' }" target="_blank" class="legal-link">Términos y Condiciones</RouterLink>
-              y el
-              <RouterLink :to="{ name: 'Privacy' }" target="_blank" class="legal-link">Aviso de Privacidad</RouterLink>
-            </span>
-          </label>
+            <label class="lg-legal">
+              <input v-model="registerForm.acceptLegal" type="checkbox" required />
+              <span>
+                Acepto los
+                <RouterLink :to="{ name: 'Terms' }" target="_blank" class="lg-legal-link">Términos y Condiciones</RouterLink>
+                y el
+                <RouterLink :to="{ name: 'Privacy' }" target="_blank" class="lg-legal-link">Aviso de Privacidad</RouterLink>
+              </span>
+            </label>
 
-          <div v-if="error" style="font-size: 12px; color: var(--danger); padding: 8px 12px; background: var(--danger-bg); border-radius: 8px;">
-            {{ error }}
-          </div>
+            <p v-if="error" :key="errorKey" class="lg-error" role="alert">{{ error }}</p>
 
-          <button type="submit" :disabled="loading || !registerForm.acceptLegal" class="btn-primary" :class="{ 'btn-loading': loading }">
-            {{ loading ? 'Creando cuenta...' : 'Crear cuenta' }}
-          </button>
-        </form>
+            <button type="submit" :disabled="loading || !registerForm.acceptLegal" class="lg-btn">
+              <span v-if="loading" class="lg-spinner" aria-hidden="true" />
+              <span>{{ loading ? 'Creando cuenta…' : 'Crear cuenta' }}</span>
+              <svg v-if="!loading" class="lg-btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          </form>
+        </Transition>
 
-        <!-- Divider -->
-        <div style="display: flex; align-items: center; gap: 12px; margin: 24px 0; opacity: 0.5;">
-          <div style="flex: 1; height: 1px; background: var(--border);" />
-          <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);">o continúa con</span>
-          <div style="flex: 1; height: 1px; background: var(--border);" />
-        </div>
+        <div class="lg-divider"><span>o continúa con</span></div>
 
-        <!-- Google -->
-        <button type="button" class="btn-google" @click="handleGoogle">
-          <svg width="16" height="16" viewBox="0 0 24 24">
+        <button type="button" class="lg-google" @click="handleGoogle">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
             <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
             <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/>
@@ -287,191 +233,132 @@ const features = [
           Continuar con Google
         </button>
 
-        <!-- Terms -->
-        <p style="margin-top: 24px; font-size: 11px; color: var(--text-faint); text-align: center; line-height: 1.5;">
+        <p class="lg-terms">
           Al continuar con Google aceptas los
-          <RouterLink :to="{ name: 'Terms' }" target="_blank" class="legal-link">Términos y Condiciones</RouterLink>
+          <RouterLink :to="{ name: 'Terms' }" target="_blank" class="lg-legal-link">Términos y Condiciones</RouterLink>
           y el
-          <RouterLink :to="{ name: 'Privacy' }" target="_blank" class="legal-link">Aviso de Privacidad</RouterLink>
+          <RouterLink :to="{ name: 'Privacy' }" target="_blank" class="lg-legal-link">Aviso de Privacidad</RouterLink>
         </p>
       </div>
-    </div>
+    </main>
   </div>
 </template>
 
 <style scoped>
-.login-root {
-  display: flex;
-  min-height: 100vh;
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-  background: var(--bg-surface);
-}
+.lg { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); min-height: 100dvh; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: var(--bg-page); }
+.lg-o { color: var(--amber); }
 
-/* ── Hero ── */
-.login-hero {
-  flex: 1;
-  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-mid) 100%);
-  padding: 40px;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  overflow: hidden;
-}
-.hero-dots {
-  position: absolute;
-  inset: 0;
-  opacity: 0.07;
-  background-image: radial-gradient(circle, #fff 1px, transparent 1px);
-  background-size: 64px 64px;
-  pointer-events: none;
-}
+/* Vitrina */
+.lg-hero { position: sticky; top: 0; height: 100dvh; }
+.lg-hero-logo { position: absolute; z-index: 2; top: 32px; left: clamp(28px, 5vw, 64px); display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; color: #fff; }
 
-/* ── Form side ── */
-.login-form-side {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 48px 24px;
-  background: var(--bg-page);
+/* Lado del formulario */
+.lg-side { position: relative; display: grid; place-items: center; padding: 48px 24px; overflow: hidden; }
+.lg-side::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--amber) 14%, transparent), transparent 45%),
+              radial-gradient(circle at 0% 100%, color-mix(in srgb, var(--primary-mid) 10%, transparent), transparent 40%);
 }
-.mobile-logo {
-  display: none;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 32px;
-}
+.lg-card { position: relative; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 20px; }
+.lg-card > * { animation: lg-rise 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.lg-card > :nth-child(2) { animation-delay: 0.05s; }
+.lg-card > :nth-child(3) { animation-delay: 0.1s; }
+.lg-card > :nth-child(4) { animation-delay: 0.15s; }
+.lg-card > :nth-child(5) { animation-delay: 0.2s; }
+.lg-card > :nth-child(6) { animation-delay: 0.25s; }
+.lg-card > :nth-child(7) { animation-delay: 0.3s; }
+.lg-card-logo { display: none; align-items: center; gap: 8px; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-ink); }
 
-/* ── Tabs ── */
-.tab-btn {
-  flex: 1;
-  padding: 10px 14px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  border: none;
-  cursor: pointer;
-  transition: all 0.15s;
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-}
+.lg-title { margin: 0; font-size: clamp(24px, 2.4vw, 30px); font-weight: 800; letter-spacing: -0.03em; color: var(--text-ink); }
+.lg-sub { margin: 6px 0 0; font-size: 14.5px; color: var(--text-muted); }
 
-/* ── Form ── */
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-bottom: 0;
-}
-.field-label {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  margin-bottom: 7px;
-}
-.field-input {
-  width: 100%;
-  padding: 12px 14px;
-  border-radius: 10px;
-  border: 1.5px solid var(--border);
-  background: var(--bg-surface);
-  font-size: 13px;
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-  color: var(--text-ink);
-  outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
-  box-sizing: border-box;
-}
-.field-input::placeholder {
-  color: var(--text-faint);
-}
+/* Tabs */
+.lg-tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 12px; background: var(--bg-subtle); border: 1px solid var(--border); }
+.lg-tabs-pill { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 9px; background: var(--bg-surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); transition: transform 0.35s cubic-bezier(0.3, 1.2, 0.4, 1); }
+.lg-tabs[data-active="register"] .lg-tabs-pill { transform: translateX(100%); }
+.lg-tab { position: relative; z-index: 1; padding: 10px 14px; border: none; background: none; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--text-muted); cursor: pointer; transition: color 0.2s; }
+.lg-tab--on { color: var(--text-ink); }
 
-/* ── Buttons ── */
-.btn-primary {
-  width: 100%;
-  padding: 13px 16px;
-  border-radius: 10px;
-  background: var(--primary);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-  border: none;
-  cursor: pointer;
-  transition: background 0.2s, opacity 0.2s;
-}
-.btn-primary:hover:not(:disabled) {
-  background: var(--primary-mid);
-}
-.btn-primary:disabled,
-.btn-loading {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-.btn-google {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 12px 16px;
-  border-radius: 10px;
-  background: var(--bg-surface);
-  border: 1.5px solid var(--border);
-  font-size: 13px;
-  font-weight: 600;
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-  color: var(--text-ink);
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-.btn-google:hover {
-  background: var(--bg-page);
-  border-color: var(--amber);
-}
+/* Campos */
+.lg-form { display: flex; flex-direction: column; gap: 16px; }
+.lg-field { display: flex; flex-direction: column; gap: 7px; }
+.lg-label-row { display: flex; align-items: center; justify-content: space-between; }
+.lg-label { font-size: 12.5px; font-weight: 700; color: var(--text-medium); }
+.lg-control { position: relative; display: flex; align-items: center; border-radius: 12px; border: 1.5px solid var(--border); background: var(--bg-surface); transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s; }
+.lg-control:focus-within { border-color: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }
+.lg-icon { position: absolute; left: 14px; color: var(--text-faint); transition: color 0.2s; pointer-events: none; }
+.lg-control:focus-within .lg-icon { color: var(--amber); }
+.lg-input { flex: 1; min-width: 0; height: 48px; padding: 0 14px 0 42px; border: none; border-radius: 12px; background: transparent; font: inherit; font-size: 14.5px; color: var(--text-ink); outline: none; }
+.lg-input::placeholder { color: var(--text-faint); }
+.lg-eye { width: 40px; height: 40px; margin-right: 4px; display: grid; place-items: center; border: none; border-radius: 9px; background: none; color: var(--text-faint); cursor: pointer; }
+.lg-eye:hover { color: var(--text-ink); background: var(--bg-subtle); }
+.lg-link { padding: 0; border: none; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--primary-text); cursor: pointer; }
+.lg-link:hover { text-decoration: underline; }
+.lg-meter { height: 4px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; }
+.lg-meter-fill { display: block; height: 100%; border-radius: inherit; background: var(--amber); transition: width 0.25s ease, background 0.25s; }
+.lg-meter-fill--ok { background: var(--success); }
 
-/* ── Form card ── */
-.login-form-card {
-  width: 100%;
-  max-width: 420px;
-}
+.lg-legal { display: flex; align-items: flex-start; gap: 9px; font-size: 12.5px; line-height: 1.5; color: var(--text-medium); cursor: pointer; }
+.lg-legal input { width: 16px; height: 16px; margin-top: 1px; accent-color: var(--primary); }
+.lg-legal-link { color: var(--primary-text); font-weight: 600; text-decoration: none; }
+.lg-legal-link:hover { text-decoration: underline; }
 
-/* ── Mobile ── */
-@media (max-width: 768px) {
-  .login-hero {
-    display: none;
+.lg-error { margin: 0; padding: 10px 12px; border-radius: 10px; font-size: 13px; color: var(--danger); background: var(--danger-bg); animation: lg-shake 0.4s ease; }
+
+/* Botones */
+.lg-btn {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  height: 50px; border: none; border-radius: 12px;
+  background: var(--primary); color: #fff;
+  font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 32%, transparent);
+  transition: transform 0.15s, box-shadow 0.2s, opacity 0.2s;
+}
+.lg-btn::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.22) 50%, transparent 70%); transform: translateX(-100%); }
+.lg-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 14px 30px color-mix(in srgb, var(--primary) 40%, transparent); }
+.lg-btn:hover:not(:disabled)::after { transform: translateX(100%); transition: transform 0.7s ease; }
+.lg-btn:active:not(:disabled) { transform: translateY(0) scale(0.99); }
+.lg-btn:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+.lg-btn-arrow { transition: transform 0.2s; }
+.lg-btn:hover:not(:disabled) .lg-btn-arrow { transform: translateX(3px); }
+.lg-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, 0.35); border-top-color: #fff; animation: lg-spin 0.8s linear infinite; }
+
+.lg-divider { display: flex; align-items: center; gap: 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-faint); }
+.lg-divider::before, .lg-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.lg-google { display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--bg-surface); font: inherit; font-size: 14px; font-weight: 600; color: var(--text-ink); cursor: pointer; transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s; }
+.lg-google:hover { border-color: var(--text-faint); transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06); }
+.lg-terms { margin: 0; font-size: 11.5px; line-height: 1.5; text-align: center; color: var(--text-faint); }
+
+/* Transiciones */
+.lg-swap-enter-active, .lg-swap-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
+.lg-swap-enter-from { opacity: 0; transform: translateY(8px); }
+.lg-swap-leave-to { opacity: 0; transform: translateY(-8px); }
+
+@keyframes lg-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes lg-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@keyframes lg-spin { to { transform: rotate(360deg); } }
+@keyframes lg-band { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(30px, 10px); } }
+
+/* Móvil: banda de color animada en lugar de la vitrina */
+.lg-mobile-band { display: none; }
+@media (max-width: 900px) {
+  .lg { grid-template-columns: 1fr; }
+  .lg-hero { display: none; }
+  .lg-side { place-items: start center; padding: 0 20px 40px; }
+  .lg-mobile-band {
+    display: block; position: relative; width: calc(100% + 40px); margin: 0 -20px 28px; height: 120px; overflow: hidden;
+    background: linear-gradient(140deg, var(--primary), var(--primary-mid));
+    border-radius: 0 0 28px 28px;
   }
-  .login-form-side {
-    justify-content: flex-start;
-    padding: 0;
-    background: var(--bg-page);
-  }
-  .mobile-logo {
-    display: flex;
-  }
-  .login-form-card {
-    width: 100%;
-    max-width: 100%;
-    padding: 28px 20px 40px;
-    background: var(--bg-page);
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-  }
+  .lg-band-orb { position: absolute; border-radius: 50%; filter: blur(30px); animation: lg-band 8s ease-in-out infinite; }
+  .lg-band-orb--a { width: 140px; height: 140px; background: var(--amber); opacity: 0.55; top: -50px; right: 10%; }
+  .lg-band-orb--b { width: 110px; height: 110px; background: #22d3ee; opacity: 0.3; bottom: -50px; left: 10%; animation-direction: reverse; }
+  .lg-side { display: flex; flex-direction: column; align-items: center; }
+  .lg-card { margin-top: -84px; padding: 22px 20px; border-radius: 20px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08); }
+  .lg-card-logo { display: flex; }
 }
-.legal-check {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-medium);
-  cursor: pointer;
+@media (prefers-reduced-motion: reduce) {
+  .lg *, .lg *::before, .lg *::after { animation: none !important; transition: none !important; }
 }
-.legal-check input { margin-top: 2px; accent-color: var(--primary); }
-.legal-link { color: var(--primary-text); font-weight: 600; text-decoration: none; }
-.legal-link:hover { text-decoration: underline; }
 </style>
