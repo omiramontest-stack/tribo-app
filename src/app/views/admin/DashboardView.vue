@@ -5,11 +5,14 @@ import { useWalletStore } from '@/app/stores/wallet/WalletStore'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
 import { walletTypeConfig } from '@/app/config/walletTypeConfig'
 import { useOrgWallets } from '@/app/composables/useOrgWallets'
+import { useWalletCreateModal } from '@/app/composables/useWalletCreateModal'
+import GettingStartedCard from '@/app/components/Admin/GettingStartedCard.vue'
 
 const walletStore = useWalletStore()
 const orgStore   = useOrganizationStore()
 const router     = useRouter()
 const { fetching } = useOrgWallets()
+const { open: openCreateWallet } = useWalletCreateModal()
 
 const totalWallets = computed(() => walletStore.wallets.length)
 const hasWallets   = computed(() => totalWallets.value > 0)
@@ -80,7 +83,7 @@ function relativeDate(iso: string): string {
           <p v-if="welcomeSub" class="hero-sub">{{ welcomeSub }}</p>
         </div>
         <div class="hero-actions">
-          <button class="btn-hero-primary" v-write @click="router.push({ name: 'WalletCreate' })">
+          <button class="btn-hero-primary" v-write @click="openCreateWallet()">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
               <path d="M12 5v14M5 12h14"/>
             </svg>
@@ -97,6 +100,9 @@ function relativeDate(iso: string): string {
       </div>
     </div>
 
+
+    <!-- ── Guía de primeros pasos (se marca sola con datos reales) ───── -->
+    <GettingStartedCard />
 
     <!-- ── Wallets section ───────────────────────────────────────────── -->
     <div class="wallets-card">
@@ -214,7 +220,7 @@ function relativeDate(iso: string): string {
             v-for="type in walletTypeConfig"
             :key="type.value"
             class="type-tile"
-            v-write @click="router.push({ name: 'WalletCreate' })"
+            v-write @click="openCreateWallet()"
           >
             <div class="type-tile-icon" :style="{ background: type.iconBg }">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
@@ -228,7 +234,7 @@ function relativeDate(iso: string): string {
           </button>
         </div>
 
-        <button class="btn-create" v-write @click="router.push({ name: 'WalletCreate' })">
+        <button class="btn-create" v-write @click="openCreateWallet()">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
             <path d="M12 5v14M5 12h14"/>
           </svg>

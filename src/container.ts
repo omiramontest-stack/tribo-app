@@ -19,6 +19,7 @@ import geofenceContainer from '@/infrastructure/geofence/di/geofence.container'
 import tierContainer from '@/infrastructure/tier/di/tier.container'
 import supportContainer from '@/infrastructure/support/di/support.container'
 import analyticsContainer from '@/infrastructure/analytics/di/analytics.container'
+import onboardingContainer from '@/infrastructure/onboarding/di/onboarding.container'
 
 container.load(
   ...[
@@ -34,6 +35,7 @@ container.load(
     tierContainer,
     supportContainer,
     analyticsContainer,
+    onboardingContainer,
   ],
 )
 
