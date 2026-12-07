@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ADD_CUSTOMER_TOUR, TOUR_QUERY_PARAM } from '@/app/config/tours'
 import { reactive, ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useWalletStore } from '@/app/stores/wallet/WalletStore'
@@ -172,7 +173,8 @@ async function handleSubmit() {
 
   emit('update:modelValue', false)
   toast.show('Wallet creada.', 'success')
-  router.push({ name: 'WalletDetail', params: { id: walletId } })
+  // Wallet nueva: se ofrece el tour de cómo agregar al primer cliente (se puede saltar).
+  router.push({ name: 'WalletDetail', params: { id: walletId }, query: { [TOUR_QUERY_PARAM]: ADD_CUSTOMER_TOUR.id } })
 }
 </script>
 

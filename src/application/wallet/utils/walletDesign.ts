@@ -69,7 +69,7 @@ export function withoutAdvancedDesign(theme: WalletThemeOverrides): WalletThemeO
 
 // ── Crear ────────────────────────────────────────────────────────────────────
 
-const BACK_FIELDS: (keyof WalletThemeBack)[] = ['website', 'phone', 'address', 'instagram']
+const BACK_FIELDS: (keyof WalletThemeBack)[] = ['website', 'phone', 'address', 'instagram', 'facebook', 'tiktok']
 
 /** Theme de una wallet NUEVA: siempre QR + color de texto elegido + texto alterno + contacto. */
 export function buildNewWalletTheme(theme: WalletThemeOverrides | null | undefined): WalletThemeOverrides {

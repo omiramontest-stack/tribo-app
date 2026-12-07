@@ -13,6 +13,9 @@ import GeneratePassModal from '@/app/components/Admin/GeneratePassModal.vue'
 import PassDownloadQRModal from '@/app/components/Admin/PassDownloadQRModal.vue'
 import WalletEditModal from '@/app/components/Wallet/WalletEditModal.vue'
 import WalletTiersPanel from '@/app/components/Wallet/WalletTiersPanel.vue'
+import ProductTour from '@/app/components/Shared/ProductTour.vue'
+import { useProductTour } from '@/app/composables/useProductTour'
+import { ADD_CUSTOMER_TOUR, TOUR_QUERY_PARAM } from '@/app/config/tours'
 import type { Pass, PassStatus } from '@/domain/pass/entities/Pass'
 import type { PassStatusFilter } from '@/domain/pass/repository/PassRepository'
 
@@ -137,7 +140,19 @@ onMounted(async () => {
       : Promise.resolve(),
   ])
   displayPasses.value = [...passStore.passes]
+  offerTourFromLink()
 })
+
+// ── Tour "agrega a tu cliente": llega con ?tour=add-customer (tras crear la wallet) ──
+const addCustomerTour = useProductTour(ADD_CUSTOMER_TOUR)
+
+function offerTourFromLink() {
+  if (route.query[TOUR_QUERY_PARAM] !== ADD_CUSTOMER_TOUR.id) return
+  // Se quita de la URL para que recargar o compartir el enlace no lo repita.
+  const { [TOUR_QUERY_PARAM]: _tour, ...query } = route.query
+  void router.replace({ query })
+  addCustomerTour.offer()
+}
 
 async function goToPassesPage(page: number) {
   passesPage.value = page
@@ -388,6 +403,15 @@ function formatDate(iso: string): string {
 
         <button
           v-if="isDaypass ? activeTab === 'pases' : statusTab === 'active'"
+          type="button"
+          class="btn-tour"
+          title="¿Cómo agrego a un cliente?"
+          aria-label="Ver cómo agregar a un cliente"
+          @click="addCustomerTour.start()"
+        >?</button>
+        <button
+          v-if="isDaypass ? activeTab === 'pases' : statusTab === 'active'"
+          data-tour="generate-pass"
           class="btn-generate"
           @click="showModal = true"
         >
@@ -429,6 +453,7 @@ function formatDate(iso: string): string {
 
       <!-- Active passes -->
       <template v-if="isDaypass ? activeTab === 'pases' : true">
+        <div data-tour="passes-list">
         <PassTable
           :passes="displayPasses"
           :wallet="walletStore.currentWallet!"
@@ -437,6 +462,7 @@ function formatDate(iso: string): string {
           @renewed="onPassRenewed"
           @unarchived="onPassUnarchived"
         />
+        </div>
         <!-- Sentinel: IntersectionObserver lo detecta en mobile para infinite scroll -->
         <div ref="passesSentinelRef" class="scroll-sentinel" />
         <div v-if="isMobile && loadingMore" class="loading-more">
@@ -495,6 +521,8 @@ function formatDate(iso: string): string {
       :wallet-type="walletStore.currentWallet?.type ?? ''"
       @generated="onPassGenerated"
     />
+
+    <ProductTour :controller="addCustomerTour" final-action-label="Generar un pase" @action="showModal = true" />
 
     <PassDownloadQRModal
       v-if="walletStore.currentWallet"
@@ -861,6 +889,23 @@ function formatDate(iso: string): string {
   transition: background 0.15s;
 }
 .btn-generate:hover { background: #E8920A; }
+.btn-tour {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.btn-tour:hover { border-color: var(--amber); color: var(--text-ink); }
 
 /* Pagination */
 .pagination {

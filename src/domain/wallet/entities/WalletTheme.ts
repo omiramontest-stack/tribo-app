@@ -28,6 +28,8 @@ export interface WalletThemeBack {
   phone?: string | null
   address?: string | null
   instagram?: string | null
+  facebook?: string | null
+  tiktok?: string | null
 }
 
 export interface WalletThemeOverrides {
@@ -47,5 +49,12 @@ export interface ResolvedTheme {
   fontKey: FontKey
   barcode: { format: BarcodeFormat; altText: string | null }
   assets: { logoUrl: string | null; stripImageUrl: string | null }
-  back: { website: string | null; phone: string | null; address: string | null; instagram: string | null }
+  back: {
+    website: string | null
+    phone: string | null
+    address: string | null
+    instagram: string | null
+    facebook: string | null
+    tiktok: string | null
+  }
 }

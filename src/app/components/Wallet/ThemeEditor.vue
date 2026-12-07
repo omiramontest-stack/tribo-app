@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
+import type { WalletThemeBack, WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
+import { SOCIAL_NETWORKS } from '@/app/config/socialNetworks'
+import { SOCIAL_NETWORK_IDS, socialDisplayName } from '@/domain/wallet/socialProfiles'
 import { resolveTheme } from '@/application/wallet/utils/themeResolver'
 import { advancedDesignFeatures, withoutAdvancedDesign } from '@/application/wallet/utils/walletDesign'
 
@@ -69,21 +71,21 @@ function useSimpleDesign() {
   theme.value = withoutAdvancedDesign(theme.value)
 }
 
-type BackField = 'website' | 'phone' | 'address' | 'instagram'
+type BackField = keyof WalletThemeBack
 
 const CONTACT_FIELDS: { key: BackField; label: string; type: string; placeholder: string; emptyText: string; icon: string }[] = [
   { key: 'website',   label: 'Sitio web',  type: 'url',  placeholder: 'https://tunegocio.com',     emptyText: 'Agrega tu sitio web',  icon: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20"/>' },
   { key: 'phone',     label: 'Teléfono',   type: 'tel',  placeholder: '+52 81 1234 5678',          emptyText: 'Agrega tu teléfono',   icon: '<path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.4 1.8.7 2.7a2 2 0 01-.5 2.1L8 9.8a16 16 0 006 6l1.3-1.3a2 2 0 012.1-.4c.9.3 1.8.6 2.7.7a2 2 0 011.7 2z"/>' },
   { key: 'address',   label: 'Dirección',  type: 'text', placeholder: 'Av. Principal 123, Ciudad', emptyText: 'Agrega tu dirección',  icon: '<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>' },
-  { key: 'instagram', label: 'Instagram',  type: 'text', placeholder: '@tunegocio',                emptyText: 'Agrega tu Instagram',  icon: '<rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>' },
+  ...SOCIAL_NETWORKS.map(n => ({ key: n.id, label: n.label, type: 'text', placeholder: n.placeholder, emptyText: n.emptyText, icon: n.icon })),
 ]
+const SOCIAL_KEYS: ReadonlySet<BackField> = new Set(SOCIAL_NETWORK_IDS)
 
 const showAdvanced = ref(!!theme.value.barcode?.altText)
 
 function displayBack(key: BackField): string {
   const value = theme.value.back?.[key]?.trim() ?? ''
-  if (key === 'instagram' && value && !value.startsWith('@') && !value.startsWith('http')) return `@${value}`
-  return value
+  return value && SOCIAL_KEYS.has(key) ? socialDisplayName(value) : value
 }
 
 function setBack(key: BackField, value: string) {

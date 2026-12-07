@@ -8,7 +8,7 @@ import { useTheme } from '@/app/composables/useTheme'
 import { useToast } from '@/app/composables/useToast'
 import { ApiError } from '@/infrastructure/http/ApiClient'
 import CreateOrgForm from '@/app/components/Shared/CreateOrgForm.vue'
-import type { Organization } from '@/domain/organization/entities/Organization'
+import { canAddBusiness, type Organization } from '@/domain/organization/entities/Organization'
 import type { OnboardingDto } from '@/domain/organization/repository/OrganizationRepository'
 import { canAddOrganization, formatBusinessCount, SHARED_PLAN_ERRORS } from '@/domain/billing/entities/SharedPlan'
 
@@ -281,7 +281,7 @@ onUnmounted(() => document.removeEventListener('mousedown', handleOutsideClick))
 
       <!-- Nueva organización (solo owners) -->
       <div
-        v-if="orgStore.isOwner"
+        v-if="canAddBusiness(orgStore.activeOrg)"
         class="py-1"
         :style="dark ? 'border-top: 1px solid var(--border-nav);' : 'border-top: 1px solid var(--border);'"
       >

@@ -279,6 +279,7 @@ const iconPaths: Record<string, string> = {
               style="position: absolute; left: -12px; top: 7px; bottom: 7px; width: 3px; background: var(--amber); border-radius: 0 2px 2px 0; pointer-events: none;"
             />
             <button
+              :data-tour="`nav-${link.id}`"
               class="flex items-center gap-3 w-full nav-item"
               :class="{ 'nav-active': isActive(link) }"
               style="padding: 9px 12px; border-radius: 10px; font-size: 13.5px; border: none; cursor: pointer; text-align: left;"
@@ -466,6 +467,7 @@ const iconPaths: Record<string, string> = {
             <!-- Scan: elevated center button -->
             <button
               v-if="tab.center"
+              :data-tour="`tab-${tab.id}`"
               class="tab-scan"
               :aria-label="tab.label"
               @click="router.push(tab.to!)"

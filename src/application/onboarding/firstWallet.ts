@@ -1,6 +1,7 @@
 import type { CreateWalletDto } from '@/application/wallet/dto/CreateWalletDto'
 import { buildNewWalletTheme } from '@/application/wallet/utils/walletDesign'
 import type { CashbackRules, PointsRules, StampsRules } from '@/domain/wallet/entities/WalletRules'
+import { compactSocialHandles, type SocialHandles } from '@/domain/wallet/socialProfiles'
 
 /** Tipos de wallet que se pueden crear desde el onboarding (los más usados). */
 export const FIRST_WALLET_TYPES = ['stamps', 'points', 'cashback'] as const
@@ -35,6 +36,8 @@ export interface FirstWalletInput {
   pointsThreshold: number
   cashbackPercent: number
   currency: string
+  /** Redes del negocio: van al reverso del pase para que los clientes lo sigan. */
+  socials: SocialHandles
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -85,7 +88,7 @@ export function buildFirstWalletDto(input: FirstWalletInput): CreateWalletDto {
     accentColor: input.accentColor,
     description: '',
     rules: buildFirstWalletRules(input),
-    theme: buildNewWalletTheme(null),
+    theme: buildNewWalletTheme({ back: compactSocialHandles(input.socials) }),
   }
 }
 
