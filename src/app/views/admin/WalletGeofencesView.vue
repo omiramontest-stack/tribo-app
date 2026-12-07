@@ -100,7 +100,7 @@
               <div class="geo-meta-row">
                 <span class="geo-radius">
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/></svg>
-                  {{ geo.radiusMeters }} m
+                  {{ clampGeofenceRadius(geo.radiusMeters) }} m
                 </span>
                 <span class="geo-coords-text">{{ geo.latitude.toFixed(4) }}, {{ geo.longitude.toFixed(4) }}</span>
               </div>
@@ -250,13 +250,17 @@
                   type="range"
                   :min="MIN_RADIUS"
                   :max="MAX_RADIUS"
-                  step="5"
+                  :step="RADIUS_STEP"
                   @input="updateMapCircle"
                 />
                 <div class="radius-labels">
                   <span>{{ MIN_RADIUS }} m</span>
                   <span>{{ MAX_RADIUS }} m</span>
                 </div>
+                <p class="radius-help">
+                  La notificación aparece solo cuando el cliente está <strong>dentro de tu establecimiento</strong>
+                  (máximo {{ MAX_RADIUS }} m). Coloca el pin en el centro del local.
+                </p>
               </div>
             </div>
 
@@ -451,17 +455,27 @@ import { useWalletStore }       from '@/app/stores/wallet/WalletStore'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
 import { useAuthStore }         from '@/app/stores/auth/AuthStore'
 import { ApiError }             from '@/infrastructure/http/ApiClient'
-import type { Geofence }        from '@/domain/geofence/entities/Geofence'
+import {
+  GEOFENCE_DEFAULT_RADIUS_METERS, GEOFENCE_MAX_RADIUS_METERS, GEOFENCE_MIN_RADIUS_METERS,
+  clampGeofenceRadius, type Geofence,
+} from '@/domain/geofence/entities/Geofence'
 
 // ── Constants ──────────────────────────────────────────────────
 const MAX_GEOFENCES   = 10
 const MAX_WINDOWS     = 10
 const MAX_MESSAGE_LEN = 200
-const MIN_RADIUS      = 10
-const MAX_RADIUS      = 100
+const MIN_RADIUS      = GEOFENCE_MIN_RADIUS_METERS
+const MAX_RADIUS      = GEOFENCE_MAX_RADIUS_METERS
+/** El radio se ajusta metro a metro: en 10 m de rango un paso mayor sería muy brusco. */
+const RADIUS_STEP     = 1
+/** Hasta aquí el radio cubre un local pequeño; arriba, un local amplio o plaza interior. */
+const SMALL_VENUE_MAX_RADIUS = 14
 const DEFAULT_LAT     = 20.6597
 const DEFAULT_LNG     = -103.3496
 const DEFAULT_TZ      = 'America/Mexico_City'
+/** Zoom inicial (ciudad) y al colocar/editar un pin (calle: se distingue un radio de 20 m). */
+const MAP_DEFAULT_ZOOM = 15
+const MAP_PIN_ZOOM     = 19
 
 const TIMEZONES = [
   { label: 'Ciudad de México (CDT)', value: 'America/Mexico_City' },
@@ -585,20 +599,15 @@ const form = reactive({
   label:           '',
   latitude:        0,
   longitude:       0,
-  radiusMeters:    MAX_RADIUS,
+  radiusMeters:    GEOFENCE_DEFAULT_RADIUS_METERS,
   message:         '',
   scheduleEnabled: false,
   schedule:        [] as WindowForm[],
   timezone:        DEFAULT_TZ,
 })
 
-const radiusDescription = computed(() => {
-  const m = form.radiusMeters
-  if (m <= 20) return 'muy preciso'
-  if (m <= 50) return 'preciso'
-  if (m <= 75) return 'moderado'
-  return 'amplio'
-})
+const radiusDescription = computed(() =>
+  form.radiusMeters <= SMALL_VENUE_MAX_RADIUS ? 'local pequeño' : 'local amplio')
 
 const fieldErrors = reactive<Record<string, string>>({})
 const submitError = ref('')
@@ -634,7 +643,7 @@ function clearForm() {
   form.label           = ''
   form.latitude        = 0
   form.longitude       = 0
-  form.radiusMeters    = MAX_RADIUS
+  form.radiusMeters    = GEOFENCE_DEFAULT_RADIUS_METERS
   form.message         = ''
   form.scheduleEnabled = false
   form.schedule        = []
@@ -658,7 +667,7 @@ function openEdit(geo: Geofence) {
   form.label           = geo.label
   form.latitude        = geo.latitude
   form.longitude       = geo.longitude
-  form.radiusMeters    = geo.radiusMeters ?? MAX_RADIUS
+  form.radiusMeters    = clampGeofenceRadius(geo.radiusMeters)
   form.message         = geo.message
   form.scheduleEnabled = geo.scheduleEnabled ?? false
   form.schedule        = toWindowForms(geo.schedule ?? [])
@@ -678,11 +687,14 @@ function closeForm() {
 }
 
 // ── Leaflet loader (cached per instance) ──────────────────────
-let _L: typeof import('leaflet').default | null = null
+type Leaflet = typeof import('leaflet')
+let _L: Leaflet | null = null
 
-async function loadLeaflet() {
+async function loadLeaflet(): Promise<Leaflet> {
   if (_L) return _L
-  _L = (await import('leaflet')).default
+  // Leaflet es CommonJS: según el bundler llega como `default` o como el módulo mismo.
+  const mod = await import('leaflet') as Leaflet & { default?: Leaflet }
+  _L = mod.default ?? mod
   await import('leaflet/dist/leaflet.css')
   return _L
 }
@@ -704,18 +716,21 @@ async function initMapWhenReady(lat?: number, lng?: number) {
   const centerLat = lat ?? DEFAULT_LAT
   const centerLng = lng ?? DEFAULT_LNG
 
-  mapInstance = L.map(mapEl.value, { zoomControl: true }).setView([centerLat, centerLng], 15)
+  // Con un pin existente se abre a nivel de calle: un radio de 20 m necesita ese acercamiento.
+  const zoom = lat !== undefined && lng !== undefined ? MAP_PIN_ZOOM : MAP_DEFAULT_ZOOM
+  const map = L.map(mapEl.value, { zoomControl: true }).setView([centerLat, centerLng], zoom)
+  mapInstance = map
 
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© <a href="https://openstreetmap.org" target="_blank">OpenStreetMap</a>',
     maxZoom: 19,
-  }).addTo(mapInstance)
+  }).addTo(map)
 
   if (lat !== undefined && lng !== undefined) {
     placeMapPin(L, lat, lng)
   }
 
-  mapInstance.on('click', (e: { latlng: { lat: number; lng: number } }) => {
+  map.on('click', (e: { latlng: { lat: number; lng: number } }) => {
     form.latitude   = +e.latlng.lat.toFixed(6)
     form.longitude  = +e.latlng.lng.toFixed(6)
     pinPlaced.value = true
@@ -723,7 +738,7 @@ async function initMapWhenReady(lat?: number, lng?: number) {
   })
 }
 
-function placeMapPin(L: typeof import('leaflet').default, lat: number, lng: number) {
+function placeMapPin(L: Leaflet, lat: number, lng: number) {
   if (!mapInstance) return
 
   const icon = L.divIcon({
@@ -764,7 +779,7 @@ function geolocate() {
       locating.value  = false
       const L = await loadLeaflet()
       if (mapInstance) {
-        mapInstance.setView([form.latitude, form.longitude], 17)
+        mapInstance.setView([form.latitude, form.longitude], MAP_PIN_ZOOM)
         placeMapPin(L, form.latitude, form.longitude)
       }
     },
@@ -820,7 +835,7 @@ async function selectAddress(r: NominatimResult) {
   addrQuery.value   = ''
   const L = await loadLeaflet()
   if (mapInstance) {
-    mapInstance.setView([form.latitude, form.longitude], 16)
+    mapInstance.setView([form.latitude, form.longitude], MAP_PIN_ZOOM)
     placeMapPin(L, form.latitude, form.longitude)
   }
 }
@@ -1145,6 +1160,7 @@ onBeforeUnmount(() => {
 .radius-desc   { color: var(--text-faint); }
 .radius-slider { width: 100%; accent-color: var(--primary); cursor: pointer; }
 .radius-labels { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-faint); }
+.radius-help   { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
 
 /* Card meta */
 .geo-meta-row {
@@ -1167,7 +1183,7 @@ onBeforeUnmount(() => {
 }
 
 /* ── Address search ──────────────────────────────────────────── */
-.addr-search-wrap { position: relative; }
+.addr-search-wrap { position: relative; z-index: 2; }
 .addr-search { display: flex; gap: 6px; }
 .addr-input {
   flex: 1; height: 36px; background: var(--bg-surface);
@@ -1210,6 +1226,10 @@ onBeforeUnmount(() => {
 .map-wrap {
   position: relative; border-radius: 12px;
   border: 1px solid var(--border); overflow: hidden;
+  /* Leaflet usa z-index 400–1000 en sus capas: aislarlas evita que el mapa tape el menú
+     lateral, el encabezado y los modales de la app. */
+  isolation: isolate;
+  z-index: 0;
 }
 .geo-map { width: 100%; height: 340px; }
 
