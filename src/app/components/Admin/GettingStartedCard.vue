@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useOnboardingGuide } from '@/app/composables/useOnboardingGuide'
 import { useWalletCreateModal } from '@/app/composables/useWalletCreateModal'
 import type { OnboardingStepDef } from '@/app/config/onboardingSteps'
+import GuideStepScene from '@/app/components/Admin/GuideStepScene.vue'
 import type { OnboardingStepId } from '@/domain/onboarding/OnboardingProgress'
 
 /**
- * Guía "Primeros pasos": qué puede hacer el negocio y cómo, con un botón que lleva al
- * lugar exacto. Cada paso se marca solo cuando de verdad se hizo.
+ * Guía "Primeros pasos": qué puede hacer el negocio y cómo, con una mini animación de
+ * cada paso y un botón que lleva al lugar exacto. Cada paso se marca solo cuando de
+ * verdad se hizo. Arranca cerrada (solo el resumen y el siguiente paso).
  */
 const router = useRouter()
 const guide = useOnboardingGuide()
@@ -18,15 +20,23 @@ const { open: openCreateWallet } = useWalletCreateModal()
 const RING_RADIUS = 18
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
+/** Paso con el "¿cómo?" abierto; todos cerrados por defecto. */
 const expanded = ref<OnboardingStepId | null>(null)
-
-// El siguiente paso recomendado se abre solo para que se vea el "¿cómo?".
-watch(() => guide.nextStep.value?.id, (id) => { expanded.value = id ?? null }, { immediate: true })
 
 const ringOffset = computed(() => {
   const p = guide.progress.value
   return p ? RING_CIRCUMFERENCE * (1 - p.completed / p.total) : RING_CIRCUMFERENCE
 })
+
+function toggleGuide() {
+  guide.setExpanded(!guide.expanded.value)
+}
+
+/** Desde el resumen cerrado: abre la guía directo en el siguiente paso. */
+function openNextStep() {
+  guide.setExpanded(true)
+  expanded.value = guide.nextStep.value?.id ?? null
+}
 
 function toggle(id: OnboardingStepId) {
   expanded.value = expanded.value === id ? null : id
@@ -61,17 +71,33 @@ function go(step: OnboardingStepDef) {
           {{ guide.isComplete.value ? '¡Ya dominas Tribo! 🎉' : 'Primeros pasos' }}
         </h2>
         <p class="gs-sub">
-          {{ guide.isComplete.value
-            ? 'Completaste todos los pasos. Tu programa de lealtad está listo para crecer.'
-            : `${guide.progress.value.completed} de ${guide.progress.value.total} completados · se marcan solos al hacerlos` }}
+          <template v-if="guide.isComplete.value">Completaste todos los pasos. Tu programa de lealtad está listo para crecer.</template>
+          <template v-else-if="!guide.expanded.value && guide.nextStep.value">
+            {{ guide.progress.value.completed }} de {{ guide.progress.value.total }} · Siguiente:
+            <button type="button" class="gs-next-link" @click="openNextStep">{{ guide.nextStep.value.title }}</button>
+          </template>
+          <template v-else>{{ guide.progress.value.completed }} de {{ guide.progress.value.total }} completados · se marcan solos al hacerlos</template>
         </p>
       </div>
-      <button type="button" class="gs-hide" @click="guide.setHidden(true)">
-        {{ guide.isComplete.value ? 'Cerrar' : 'Ocultar' }}
-      </button>
+      <div class="gs-head-actions">
+        <button
+          v-if="!guide.isComplete.value"
+          type="button"
+          class="gs-toggle"
+          :aria-expanded="guide.expanded.value"
+          aria-controls="gs-steps"
+          @click="toggleGuide"
+        >
+          {{ guide.expanded.value ? 'Cerrar guía' : 'Ver guía' }}
+          <svg class="gs-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <button type="button" class="gs-hide" @click="guide.setHidden(true)">
+          {{ guide.isComplete.value ? 'Cerrar' : 'Ocultar' }}
+        </button>
+      </div>
     </header>
 
-    <ol v-if="!guide.isComplete.value" class="gs-steps">
+    <ol v-if="!guide.isComplete.value && guide.expanded.value" id="gs-steps" class="gs-steps">
       <li
         v-for="step in guide.steps.value"
         :key="step.id"
@@ -94,13 +120,16 @@ function go(step: OnboardingStepDef) {
         </button>
 
         <div v-if="expanded === step.id" :id="`gs-how-${step.id}`" class="gs-how">
-          <p class="gs-why">{{ step.why }}</p>
-          <ol class="gs-how-list">
-            <li v-for="line in step.how" :key="line">{{ line }}</li>
-          </ol>
-          <button type="button" class="gs-action" :class="{ 'gs-action--ghost': step.done }" v-write @click="go(step)">
-            {{ step.done ? 'Ir de nuevo' : step.actionLabel }} →
-          </button>
+          <GuideStepScene :step-id="step.id" />
+          <div class="gs-how-text">
+            <p class="gs-why">{{ step.why }}</p>
+            <ol class="gs-how-list">
+              <li v-for="line in step.how" :key="line">{{ line }}</li>
+            </ol>
+            <button type="button" class="gs-action" :class="{ 'gs-action--ghost': step.done }" v-write @click="go(step)">
+              {{ step.done ? 'Ir de nuevo' : step.actionLabel }} →
+            </button>
+          </div>
         </div>
       </li>
     </ol>
@@ -124,6 +153,11 @@ function go(step: OnboardingStepDef) {
 .gs-titles { flex: 1; min-width: 0; }
 .gs-title { margin: 0; font-size: 17px; font-weight: 800; color: var(--text-ink); letter-spacing: -0.01em; }
 .gs-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--text-muted); }
+.gs-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.gs-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-surface); font: inherit; font-size: 12.5px; font-weight: 700; color: var(--text-ink); cursor: pointer; transition: border-color 0.15s; }
+.gs-toggle:hover { border-color: var(--primary-mid); }
+.gs-toggle[aria-expanded="true"] .gs-chevron { transform: rotate(180deg); }
+.gs-next-link { padding: 0; border: none; background: none; font: inherit; font-weight: 700; color: var(--primary-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .gs-hide { border: none; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
 .gs-hide:hover { color: var(--text-ink); }
 
@@ -159,7 +193,9 @@ function go(step: OnboardingStepDef) {
 .gs-chevron { color: var(--text-faint); transition: transform 0.15s; }
 .gs-step-head[aria-expanded="true"] .gs-chevron { transform: rotate(180deg); }
 
-.gs-how { padding: 0 14px 14px 48px; display: flex; flex-direction: column; gap: 8px; }
+.gs-how { padding: 0 14px 14px 48px; display: flex; align-items: center; gap: 18px; animation: gs-reveal 0.25s ease; }
+.gs-how-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+@keyframes gs-reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .gs-why { margin: 0; font-size: 13px; color: var(--text-medium); }
 .gs-how-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--text-muted); line-height: 1.45; }
 .gs-action {
@@ -191,6 +227,9 @@ function go(step: OnboardingStepDef) {
 }
 .gs-reopen:hover { border-color: var(--primary-mid); color: var(--primary-text); }
 
-@media (max-width: 600px) { .gs-how { padding-left: 14px; } }
-@media (prefers-reduced-motion: reduce) { .gs-ring-fill { transition: none; } }
+@media (max-width: 600px) {
+  .gs-how { padding-left: 14px; flex-direction: column; align-items: stretch; }
+  .gs-head { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .gs-ring-fill { transition: none; } .gs-how { animation: none; } }
 </style>
