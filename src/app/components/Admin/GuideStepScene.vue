@@ -113,6 +113,8 @@ const TEAM_MEMBERS = ['A', 'L'] as const
   --gss-brand: var(--primary);
   --gss-accent: var(--amber);
   --gss-loop: 4.2s;
+  /* QR ilustrativo (no codifica nada). */
+  --gss-qr-img: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 21 21' shape-rendering='crispEdges'><path fill='%23111' d='M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0z'/><path fill='%23fff' d='M1 1h5v5H1zM15 1h5v5h-5zM1 15h5v5H1z'/><path fill='%23111' d='M2 2h3v3H2zM16 2h3v3h-3zM2 16h3v3H2zM9 1h2v2H9zM8 4h1v2H8zM11 5h2v1h-2zM9 8h3v1H9zM14 9h2v2h-2zM18 8h2v1h-2zM8 10h1v3H8zM10 11h2v2h-2zM1 9h2v1H1zM4 8h2v2H4zM15 13h3v1h-3zM19 12h1v3h-1zM9 15h2v2H9zM12 14h1v3h-1zM14 16h2v2h-2zM17 17h3v1h-3zM9 18h3v2H9zM15 19h2v1h-2zM13 11h1v1h-1z'/></svg>");
   position: relative;
   width: 220px;
   height: 140px;
@@ -130,13 +132,7 @@ const TEAM_MEMBERS = ['A', 'L'] as const
 /* Piezas comunes */
 .gss-logo { width: 12px; height: 12px; border-radius: 4px; background: var(--gss-accent); flex-shrink: 0; display: inline-block; }
 .gss-bar { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.55); }
-.gss-qr {
-  width: 26px; height: 26px; border-radius: 4px;
-  background:
-    linear-gradient(90deg, #111 2px, transparent 2px) 0 0 / 6px 6px,
-    linear-gradient(#111 2px, transparent 2px) 0 0 / 6px 6px,
-    #fff;
-}
+.gss-qr { width: 26px; height: 26px; border-radius: 3px; padding: 2px; background: #fff var(--gss-qr-img) center / calc(100% - 4px) no-repeat; }
 .gss-phone { position: relative; width: 76px; height: 116px; border-radius: 14px; background: #10151f; border: 3px solid #2a3140; padding: 10px 7px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
 .gss-stamps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .gss-stamps--row { grid-template-columns: repeat(5, 1fr); gap: 4px; }
@@ -186,10 +182,7 @@ const TEAM_MEMBERS = ['A', 'L'] as const
 
 /* 3. Entregar pase */
 .gss-share { grid-template-columns: auto auto; gap: 44px; }
-.gss-qr-big {
-  position: relative; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; border: 3px solid #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
-  background: linear-gradient(90deg, #111 4px, transparent 4px) 0 0 / 10px 10px, linear-gradient(#111 4px, transparent 4px) 0 0 / 10px 10px, #fff;
-}
+.gss-qr-big { position: relative; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; border: 3px solid #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15); background: #fff var(--gss-qr-img) center / 100% no-repeat; }
 .gss-scanline { position: absolute; left: 0; right: 0; height: 3px; background: var(--gss-accent); box-shadow: 0 0 10px var(--gss-accent); animation: gss-scanline var(--gss-loop) ease-in-out infinite; }
 .gss-flying-pass { position: absolute; width: 26px; height: 36px; border-radius: 5px; background: var(--gss-brand); left: 70px; top: 52px; opacity: 0; animation: gss-fly var(--gss-loop) ease-in-out infinite; }
 .gss-wallet-card { position: absolute; left: 7px; right: 7px; height: 30px; border-radius: 6px; }
@@ -236,8 +229,11 @@ const TEAM_MEMBERS = ['A', 'L'] as const
 /* 6. Campaña */
 .gss-phone--tall { width: 120px; height: 124px; padding: 14px 6px; gap: 6px; justify-content: flex-start; }
 .gss-phone--tall .gss-notif { width: 100%; font-size: 8.5px; padding: 5px 6px; }
-.gss-notif--a { animation: gss-drop var(--gss-loop) cubic-bezier(0.2, 1.2, 0.4, 1) infinite; animation-delay: -1.6s; }
-.gss-notif--b { animation: gss-drop var(--gss-loop) cubic-bezier(0.2, 1.2, 0.4, 1) infinite; animation-delay: -1.1s; }
+.gss-notif--a { animation: gss-stack-a var(--gss-loop) cubic-bezier(0.2, 1.2, 0.4, 1) infinite; }
+.gss-notif--b { animation: gss-stack-b var(--gss-loop) cubic-bezier(0.2, 1.2, 0.4, 1) infinite; }
+/* Se envía (botón), llega la primera, luego la segunda; ambas se quedan y se van juntas. */
+@keyframes gss-stack-a { 0%, 28% { transform: translateY(-40px); opacity: 0; } 36%, 90% { transform: none; opacity: 1; } 100% { transform: translateY(-40px); opacity: 0; } }
+@keyframes gss-stack-b { 0%, 46% { transform: translateY(-40px); opacity: 0; } 54%, 90% { transform: none; opacity: 1; } 100% { transform: translateY(-40px); opacity: 0; } }
 .gss-send { position: absolute; right: 22px; bottom: 18px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--gss-brand); color: var(--gss-accent); font-size: 13px; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2); animation: gss-pulse var(--gss-loop) ease-in-out infinite; }
 @keyframes gss-pulse { 0%, 20% { transform: scale(1); } 26% { transform: scale(0.85); } 34%, 100% { transform: scale(1); } }
 

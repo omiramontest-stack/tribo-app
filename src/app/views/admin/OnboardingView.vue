@@ -94,9 +94,11 @@ function onSwipeEnd(e: PointerEvent) {
 
 // ── Íconos de sello: el elegido se mantiene visible en la tira ───────────────
 const iconStrip = ref<HTMLElement | null>(null)
-watch(() => wizard.form.stampIcon, async (id) => {
+// Al aparecer la tira (p. ej. ícono sugerido por el giro) y al cambiar de ícono.
+watch([() => wizard.form.stampIcon, iconStrip], async ([id], [prevId]) => {
   await nextTick()
-  iconStrip.value?.querySelector(`[data-icon="${id}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+  const behavior: ScrollBehavior = id === prevId ? 'auto' : 'smooth'
+  iconStrip.value?.querySelector(`[data-icon="${id}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior })
 })
 
 function changeCashback(delta: number) {
