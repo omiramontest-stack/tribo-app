@@ -10,6 +10,7 @@ import { ApiError } from '@/infrastructure/http/ApiClient'
 import CreateOrgForm from '@/app/components/Shared/CreateOrgForm.vue'
 import type { Organization } from '@/domain/organization/entities/Organization'
 import type { OnboardingDto } from '@/domain/organization/repository/OrganizationRepository'
+import { canAddOrganization, formatBusinessCount, SHARED_PLAN_ERRORS } from '@/domain/billing/entities/SharedPlan'
 
 const props = withDefaults(defineProps<{ dark?: boolean }>(), { dark: false })
 const { isDark } = useTheme()
@@ -95,7 +96,30 @@ async function select(org: Organization) {
   }
 }
 
+// ── Plan compartido ──────────────────────────────────────────────────────────
+const sharedPlan = computed(() => billingStore.sharedPlan)
+const canAdd = computed(() => canAddOrganization(sharedPlan.value))
+/** Cupo visible junto a "Nueva organización" (p. ej. "1/2"). */
+const slotsLabel = computed(() => sharedPlan.value ? `${sharedPlan.value.used}/${sharedPlan.value.maxOrganizations}` : null)
+
+const createSubtitle = computed(() => {
+  const plan = sharedPlan.value
+  if (!plan) return 'Serás el owner y tendrás un trial de 14 días.'
+  return `Serás el owner. Se incluye en el plan de ${plan.payerName}, sin pago extra (${plan.used + 1} de ${formatBusinessCount(plan.maxOrganizations)}).`
+})
+
+function goUpgrade() {
+  open.value = false
+  toast.show(`Tu plan incluye ${formatBusinessCount(sharedPlan.value?.maxOrganizations ?? 1)}. Sube de plan para agregar más.`, 'error')
+  router.push({ name: 'Billing' })
+}
+
+function isLimitReached(e: unknown): boolean {
+  return e instanceof ApiError && (e.body as { error?: string } | null)?.error === SHARED_PLAN_ERRORS.limitReached
+}
+
 function openCreate() {
+  if (!canAdd.value) { goUpgrade(); return }
   open.value = false
   createError.value = ''
   showCreate.value = true
@@ -114,6 +138,8 @@ async function handleCreateSubmit(dto: OnboardingDto) {
     const body = e instanceof ApiError ? (e.body as { message?: string } | null) : null
     createError.value = body?.message ?? 'Error al crear la organización'
     toast.show(createError.value, 'error')
+    // El cupo cambió (p. ej. desde otra pestaña): refresca para mostrarlo bien.
+    if (isLimitReached(e)) billingStore.fetchStatus().catch(() => { /* best-effort */ })
   } finally {
     creating.value = false
   }
@@ -266,7 +292,17 @@ onUnmounted(() => document.removeEventListener('mousedown', handleOutsideClick))
           @click="openCreate"
         >
           <span style="font-size: 16px; line-height: 1;">+</span>
-          Nueva organización
+          <span style="flex: 1;">Nueva organización</span>
+          <span
+            v-if="slotsLabel"
+            style="font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;"
+            :style="canAdd
+              ? (dark ? 'background: var(--on-primary-surface); color: var(--on-primary-muted);' : 'background: var(--bg-subtle); color: var(--text-muted);')
+              : 'background: var(--danger-bg); color: var(--danger);'"
+            :title="canAdd ? 'Negocios en tu plan' : 'Plan lleno · sube de plan para agregar más'"
+          >
+            {{ canAdd ? slotsLabel : `${slotsLabel} · Mejorar` }}
+          </span>
         </button>
       </div>
     </div>
@@ -295,7 +331,7 @@ onUnmounted(() => document.removeEventListener('mousedown', handleOutsideClick))
                 Nueva organización
               </h2>
               <p style="font-size: 12px; color: var(--text-muted); margin: 0;">
-                Serás el owner y tendrás un trial de 14 días.
+                {{ createSubtitle }}
               </p>
             </div>
             <button

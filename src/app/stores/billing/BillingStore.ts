@@ -9,6 +9,7 @@ import type GetSmsPacksUseCase from '@/application/billing/useCase/GetSmsPacksUs
 import type CheckoutUseCase from '@/application/billing/useCase/CheckoutUseCase'
 import type BuyCreditsUseCase from '@/application/billing/useCase/BuyCreditsUseCase'
 import type OpenPortalUseCase from '@/application/billing/useCase/OpenPortalUseCase'
+import type { SharedPlan } from '@/domain/billing/entities/SharedPlan'
 
 export interface BillingPlan {
   id: string
@@ -18,6 +19,8 @@ export interface BillingPlan {
   currency: string
   maxWallets: number
   maxPasses: number | null
+  /** Negocios que incluye el plan (opcional mientras la API no lo envíe). */
+  maxOrganizations?: number
   emailCampaigns: boolean
   smsCampaigns: boolean
   analyticsLevel: string
@@ -48,6 +51,8 @@ export interface BillingStatus {
   gracePeriod: GracePeriod | null
   trialEndsAt: string | null
   trialInfo: TrialInfo | null
+  /** Plan compartido entre negocios (opcional mientras la API no lo envíe). */
+  sharedPlan?: SharedPlan
 }
 
 export interface SmsPack {
@@ -81,6 +86,9 @@ export const useBillingStore = defineStore('BillingStore', () => {
   const status = computed(() => state._status)
   const plans = computed(() => state._plans)
   const smsPacks = computed(() => state._smsPacks)
+  const sharedPlan = computed(() => state._status?.sharedPlan ?? null)
+  /** El negocio activo está incluido en el plan de otro: no contrata ni administra plan. */
+  const isIncludedInSharedPlan = computed(() => sharedPlan.value != null && !sharedPlan.value.isPayer)
 
   function requireOrgId(): string {
     const id = orgStore.activeOrgId
@@ -124,5 +132,5 @@ export const useBillingStore = defineStore('BillingStore', () => {
     return openPortalUseCase.run(requireOrgId(), `${window.location.origin}/admin/billing`)
   }
 
-  return { status, plans, smsPacks, fetchStatus, fetchPlans, fetchSmsPacks, checkout, buyCredits, openPortal }
+  return { status, plans, smsPacks, sharedPlan, isIncludedInSharedPlan, fetchStatus, fetchPlans, fetchSmsPacks, checkout, buyCredits, openPortal }
 })
