@@ -41,3 +41,16 @@ export const COUNTRIES: readonly Country[] = [
   { name: 'India',                code: 'IN', dial: '+91',   flag: '🇮🇳' },
   { name: 'Australia',            code: 'AU', dial: '+61',   flag: '🇦🇺' },
 ]
+
+/** Moneda por defecto para montos (cashback, ganancias) según el país del negocio. */
+export const DEFAULT_CURRENCY = 'MXN'
+
+const CURRENCY_BY_COUNTRY: Readonly<Record<string, string>> = {
+  MX: 'MXN', US: 'USD', EC: 'USD', SV: 'USD', PA: 'USD',
+  CO: 'COP', AR: 'ARS', CL: 'CLP', PE: 'PEN',
+  ES: 'EUR', DE: 'EUR', FR: 'EUR', IT: 'EUR', PT: 'EUR', NL: 'EUR',
+}
+
+export function currencyForCountry(code: string): string {
+  return CURRENCY_BY_COUNTRY[code] ?? DEFAULT_CURRENCY
+}

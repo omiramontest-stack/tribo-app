@@ -3,12 +3,16 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import WalletPassPreview from '@/app/components/Wallet/WalletPassPreview.vue'
 import ImageUploadField from '@/app/components/Shared/ImageUploadField.vue'
-import { useOnboardingWizard, WIZARD_STEPS, type WizardStep } from '@/app/composables/useOnboardingWizard'
+import { ONBOARDING_STAMP_ICON_IDS, useOnboardingWizard, WIZARD_STEPS, type WizardStep } from '@/app/composables/useOnboardingWizard'
 import { useWalletCreateModal } from '@/app/composables/useWalletCreateModal'
 import { COUNTRIES } from '@/app/config/countries'
 import { BRAND_PALETTES, INDUSTRIES } from '@/app/config/industries'
-import { FIRST_CARD_MAX_STAMPS, FIRST_CARD_MIN_STAMPS } from '@/application/onboarding/firstWallet'
-import type { StampsRules } from '@/domain/wallet/entities/WalletRules'
+import { getStampIcon } from '@/app/config/stampIcons'
+import { walletTypeConfig } from '@/app/config/walletTypeConfig'
+import {
+  FIRST_CARD_MAX_STAMPS, FIRST_CARD_MIN_STAMPS, FIRST_CASHBACK_MAX_PERCENT, FIRST_CASHBACK_MIN_PERCENT,
+  FIRST_POINTS_THRESHOLDS, FIRST_WALLET_TYPES, type FirstWalletRules, type FirstWalletType,
+} from '@/application/onboarding/firstWallet'
 
 /**
  * Bienvenida a Tribo: en 3 pasos el negocio ve su tarjeta armarse en vivo y termina con
@@ -21,19 +25,83 @@ const { open: openCreateWallet } = useWalletCreateModal()
 const STEP_LABELS: Record<typeof WIZARD_STEPS[number], { title: string; subtitle: string; short: string }> = {
   business: { title: 'Cuéntanos de tu negocio', subtitle: 'Así personalizamos tu programa de lealtad.', short: 'Tu negocio' },
   brand: { title: 'Dale tu estilo', subtitle: 'Tu logo y tus colores aparecen en la tarjeta de tus clientes.', short: 'Tu marca' },
-  card: { title: 'Tu primera tarjeta de sellos', subtitle: 'Lista en un clic. Podrás cambiar todo después.', short: 'Tu tarjeta' },
+  card: { title: 'Tu primera wallet', subtitle: 'Elige cómo premiar a tus clientes. Podrás cambiar todo después.', short: 'Tu wallet' },
 }
+
+/** Por qué elegir cada tipo, en una línea (el resto viene de la config de tipos). */
+const TYPE_PITCH: Record<FirstWalletType, string> = {
+  stamps: 'Cada visita suma un sello. El favorito de cafés y restaurantes.',
+  points: 'Cada compra suma puntos que se canjean por premios.',
+  cashback: 'Regresa un % de cada compra como saldo para la próxima.',
+}
+const TYPE_OPTIONS = FIRST_WALLET_TYPES.map((value) => {
+  const config = walletTypeConfig.find(t => t.value === value)
+  return {
+    value,
+    label: config?.label ?? value,
+    iconPath: config?.iconPath ?? '',
+    iconBg: config?.iconBg ?? 'var(--bg-subtle)',
+    iconColor: config?.iconColor ?? 'var(--text-ink)',
+    pitch: TYPE_PITCH[value],
+  }
+})
+
+/** Compra de ejemplo para explicar el cashback con números. */
+const CASHBACK_EXAMPLE_PURCHASE = 200
+/** Distancia mínima de un deslizamiento horizontal para cambiar de tipo. */
+const SWIPE_THRESHOLD_PX = 40
+const REWARD_PLACEHOLDER = 'Tu premio'
 
 const nameInput = ref<HTMLInputElement | null>(null)
 const heading = ref<HTMLHeadingElement | null>(null)
 
-const previewRules = computed<StampsRules>(() => ({
-  type: 'stamps',
-  totalStamps: wizard.form.totalStamps,
-  reward: wizard.form.reward || 'Tu premio',
-  stampIcon: wizard.industry.value?.stampIcon ?? 'check',
-  expiresInDays: null,
-}))
+/** Reglas para la vista previa: si aún no hay premio escrito, se muestra un texto de ejemplo. */
+const previewRules = computed<FirstWalletRules>(() => {
+  const rules = wizard.walletRules.value
+  return rules.type !== 'cashback' && !rules.reward ? { ...rules, reward: REWARD_PLACEHOLDER } : rules
+})
+const currentType = computed(() => TYPE_OPTIONS.find(t => t.value === wizard.form.walletType) ?? TYPE_OPTIONS[0])
+const currentIcon = computed(() => getStampIcon(wizard.form.stampIcon))
+
+const cashbackExample = computed(() => {
+  const currency = wizard.walletRules.value.type === 'cashback' ? wizard.walletRules.value.currency : 'MXN'
+  const format = (n: number) => n.toLocaleString('es-MX', { style: 'currency', currency, maximumFractionDigits: 2 })
+  return `En una compra de ${format(CASHBACK_EXAMPLE_PURCHASE)}, tu cliente recibe ${format(CASHBACK_EXAMPLE_PURCHASE * wizard.form.cashbackPercent / 100)} de saldo.`
+})
+
+// ── Carrusel de tipos (flechas, teclado y deslizar) ──────────────────────────
+const slideDirection = ref<'next' | 'prev'>('next')
+
+function cycleType(delta: number) {
+  slideDirection.value = delta > 0 ? 'next' : 'prev'
+  wizard.cycleWalletType(delta)
+}
+
+function selectType(type: FirstWalletType) {
+  const from = FIRST_WALLET_TYPES.indexOf(wizard.form.walletType)
+  slideDirection.value = FIRST_WALLET_TYPES.indexOf(type) >= from ? 'next' : 'prev'
+  wizard.form.walletType = type
+}
+
+let swipeStartX: number | null = null
+function onSwipeStart(e: PointerEvent) { swipeStartX = e.clientX }
+function onSwipeEnd(e: PointerEvent) {
+  if (swipeStartX === null) return
+  const dx = e.clientX - swipeStartX
+  swipeStartX = null
+  if (Math.abs(dx) >= SWIPE_THRESHOLD_PX) cycleType(dx < 0 ? 1 : -1)
+}
+
+// ── Íconos de sello: el elegido se mantiene visible en la tira ───────────────
+const iconStrip = ref<HTMLElement | null>(null)
+watch(() => wizard.form.stampIcon, async (id) => {
+  await nextTick()
+  iconStrip.value?.querySelector(`[data-icon="${id}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+})
+
+function changeCashback(delta: number) {
+  wizard.form.cashbackPercent = Math.min(FIRST_CASHBACK_MAX_PERCENT, Math.max(FIRST_CASHBACK_MIN_PERCENT, wizard.form.cashbackPercent + delta))
+}
 const previewName = computed(() => wizard.form.organizationName.trim() || 'Tu negocio')
 const isLastStep = computed(() => wizard.step.value === 'card')
 
@@ -89,7 +157,7 @@ function isCurrent(step: WizardStep) {
         </div>
         <h1 ref="heading" tabindex="-1" class="ob-title">¡{{ previewName }} ya está en Tribo!</h1>
         <p class="ob-subtitle">
-          <template v-if="wizard.createdWalletId.value">Tu tarjeta de sellos está lista. Siguiente paso: dale el pase a tu primer cliente (puedes probar contigo).</template>
+          <template v-if="wizard.createdWalletId.value">Tu wallet de {{ currentType.label.toLowerCase() }} está lista. Siguiente paso: dale el pase a tu primer cliente (puedes probar contigo).</template>
           <template v-else>Tu negocio está listo. En tu panel te guiamos paso a paso para lanzar tu programa.</template>
         </p>
         <p v-if="wizard.cardError.value" class="ob-warn" role="alert">{{ wizard.cardError.value }}</p>
@@ -191,29 +259,119 @@ function isCurrent(step: WizardStep) {
             </fieldset>
           </div>
 
-          <!-- 3. Tarjeta -->
+          <!-- 3. Primera wallet -->
           <div v-else key="card" class="ob-fields">
             <label class="ob-toggle">
               <input v-model="wizard.form.createCard" type="checkbox" />
               <span>
-                <strong>Crear mi tarjeta de sellos ahora</strong>
-                <span class="ob-toggle-hint">Puedes crear otros tipos (puntos, cashback, membresías…) desde tu panel.</span>
+                <strong>Crear mi primera wallet ahora</strong>
+                <span class="ob-toggle-hint">Después puedes crear más, y otros tipos (membresías, paquetes…) desde tu panel.</span>
               </span>
             </label>
 
             <template v-if="wizard.form.createCard">
-              <label class="ob-field">
-                <span class="ob-label">Premio al completar la tarjeta</span>
-                <input :value="wizard.form.reward" class="ob-input" type="text" maxlength="60" placeholder="Ej. Una bebida gratis" @input="wizard.setReward(($event.target as HTMLInputElement).value)" />
-              </label>
-              <div class="ob-field">
-                <span class="ob-label">Sellos para ganarlo</span>
-                <div class="ob-stepper">
-                  <button type="button" :disabled="wizard.form.totalStamps <= FIRST_CARD_MIN_STAMPS" aria-label="Menos sellos" @click="changeStamps(-1)">−</button>
-                  <span aria-live="polite">{{ wizard.form.totalStamps }} sellos</span>
-                  <button type="button" :disabled="wizard.form.totalStamps >= FIRST_CARD_MAX_STAMPS" aria-label="Más sellos" @click="changeStamps(1)">+</button>
+              <fieldset class="ob-field">
+                <legend class="ob-label">¿Cómo quieres premiar a tus clientes?</legend>
+                <div class="ob-types" role="radiogroup" aria-label="Tipo de wallet">
+                  <button
+                    v-for="t in TYPE_OPTIONS"
+                    :key="t.value"
+                    type="button"
+                    role="radio"
+                    class="ob-type"
+                    :class="{ 'ob-type--on': wizard.form.walletType === t.value }"
+                    :aria-checked="wizard.form.walletType === t.value"
+                    @click="selectType(t.value)"
+                  >
+                    <span class="ob-type-icon" :style="{ background: t.iconBg, color: t.iconColor }" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path :d="t.iconPath" /></svg>
+                    </span>
+                    <span class="ob-type-name">{{ t.label }}</span>
+                    <span class="ob-type-desc">{{ t.pitch }}</span>
+                  </button>
                 </div>
-              </div>
+              </fieldset>
+
+              <Transition name="ob-fade" mode="out-in">
+                <!-- Sellos -->
+                <div v-if="wizard.form.walletType === 'stamps'" key="stamps" class="ob-fields">
+                  <label class="ob-field">
+                    <span class="ob-label">Premio al completar la tarjeta</span>
+                    <input :value="wizard.form.reward" class="ob-input" type="text" maxlength="60" placeholder="Ej. Una bebida gratis" @input="wizard.setReward(($event.target as HTMLInputElement).value)" />
+                  </label>
+                  <div class="ob-field">
+                    <span class="ob-label">Sellos para ganarlo</span>
+                    <div class="ob-stepper">
+                      <button type="button" :disabled="wizard.form.totalStamps <= FIRST_CARD_MIN_STAMPS" aria-label="Menos sellos" @click="changeStamps(-1)">−</button>
+                      <span aria-live="polite">{{ wizard.form.totalStamps }} sellos</span>
+                      <button type="button" :disabled="wizard.form.totalStamps >= FIRST_CARD_MAX_STAMPS" aria-label="Más sellos" @click="changeStamps(1)">+</button>
+                    </div>
+                  </div>
+                  <div class="ob-field">
+                    <span class="ob-label">Ícono de los sellos · <span class="ob-optional">{{ currentIcon.label }}</span></span>
+                    <div class="ob-icon-picker">
+                      <button type="button" class="ob-arrow" aria-label="Ícono anterior" @click="wizard.cycleStampIcon(-1)">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+                      </button>
+                      <div ref="iconStrip" class="ob-icon-strip" role="radiogroup" aria-label="Ícono de los sellos">
+                        <button
+                          v-for="id in ONBOARDING_STAMP_ICON_IDS"
+                          :key="id"
+                          type="button"
+                          role="radio"
+                          class="ob-icon"
+                          :class="{ 'ob-icon--on': wizard.form.stampIcon === id }"
+                          :data-icon="id"
+                          :aria-checked="wizard.form.stampIcon === id"
+                          :aria-label="getStampIcon(id).label"
+                          @click="wizard.setStampIcon(id)"
+                        >
+                          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" v-html="getStampIcon(id).svg" />
+                        </button>
+                      </div>
+                      <button type="button" class="ob-arrow" aria-label="Ícono siguiente" @click="wizard.cycleStampIcon(1)">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Puntos -->
+                <div v-else-if="wizard.form.walletType === 'points'" key="points" class="ob-fields">
+                  <label class="ob-field">
+                    <span class="ob-label">Premio para canjear</span>
+                    <input :value="wizard.form.reward" class="ob-input" type="text" maxlength="60" placeholder="Ej. Una bebida gratis" @input="wizard.setReward(($event.target as HTMLInputElement).value)" />
+                  </label>
+                  <fieldset class="ob-field">
+                    <legend class="ob-label">Puntos para ganarlo</legend>
+                    <div class="ob-chips">
+                      <button
+                        v-for="n in FIRST_POINTS_THRESHOLDS"
+                        :key="n"
+                        type="button"
+                        class="ob-chip"
+                        :class="{ 'ob-chip--on': wizard.form.pointsThreshold === n }"
+                        :aria-pressed="wizard.form.pointsThreshold === n"
+                        @click="wizard.form.pointsThreshold = n"
+                      >{{ n }} puntos</button>
+                    </div>
+                    <span class="ob-hint">En cada escaneo decides cuántos puntos sumar.</span>
+                  </fieldset>
+                </div>
+
+                <!-- Cashback -->
+                <div v-else key="cashback" class="ob-fields">
+                  <div class="ob-field">
+                    <span class="ob-label">Porcentaje de cada compra</span>
+                    <div class="ob-stepper">
+                      <button type="button" :disabled="wizard.form.cashbackPercent <= FIRST_CASHBACK_MIN_PERCENT" aria-label="Menos porcentaje" @click="changeCashback(-1)">−</button>
+                      <span aria-live="polite">{{ wizard.form.cashbackPercent }}%</span>
+                      <button type="button" :disabled="wizard.form.cashbackPercent >= FIRST_CASHBACK_MAX_PERCENT" aria-label="Más porcentaje" @click="changeCashback(1)">+</button>
+                    </div>
+                    <span class="ob-hint">{{ cashbackExample }}</span>
+                  </div>
+                </div>
+              </Transition>
             </template>
           </div>
         </Transition>
@@ -240,14 +398,50 @@ function isCurrent(step: WizardStep) {
     <aside class="ob-showcase" aria-label="Vista previa de tu tarjeta">
       <div class="ob-showcase-inner">
         <p class="ob-kicker">Así la verán tus clientes</p>
-        <div class="ob-card-float">
-          <WalletPassPreview
-            :rules="previewRules"
-            :business-name="previewName"
-            :logo-url="wizard.form.logoUrl || null"
-            :background="wizard.form.primaryColor"
-            :accent="wizard.form.accentColor"
-          />
+        <div
+          class="ob-carousel"
+          role="group"
+          aria-roledescription="carrusel"
+          :aria-label="`Tipo de wallet: ${currentType.label}`"
+          tabindex="0"
+          @keydown.left.prevent="cycleType(-1)"
+          @keydown.right.prevent="cycleType(1)"
+          @pointerdown="onSwipeStart"
+          @pointerup="onSwipeEnd"
+        >
+          <button type="button" class="ob-carousel-arrow" aria-label="Tipo de wallet anterior" @click="cycleType(-1)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+          </button>
+          <div class="ob-card-float">
+            <Transition :name="`ob-slide-${slideDirection}`" mode="out-in">
+              <WalletPassPreview
+                :key="wizard.form.walletType"
+                :rules="previewRules"
+                :business-name="previewName"
+                :logo-url="wizard.form.logoUrl || null"
+                :background="wizard.form.primaryColor"
+                :accent="wizard.form.accentColor"
+              />
+            </Transition>
+          </div>
+          <button type="button" class="ob-carousel-arrow" aria-label="Tipo de wallet siguiente" @click="cycleType(1)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
+          </button>
+        </div>
+        <div class="ob-carousel-meta">
+          <span class="ob-carousel-label" aria-live="polite">{{ currentType.label }}</span>
+          <div class="ob-dots">
+            <button
+              v-for="t in TYPE_OPTIONS"
+              :key="t.value"
+              type="button"
+              class="ob-dot"
+              :class="{ 'ob-dot--on': wizard.form.walletType === t.value }"
+              :aria-label="`Ver ${t.label}`"
+              :aria-current="wizard.form.walletType === t.value ? 'true' : undefined"
+              @click="selectType(t.value)"
+            />
+          </div>
         </div>
         <ul class="ob-perks">
           <li>📱 En Apple Wallet y Google Wallet</li>
@@ -332,6 +526,26 @@ function isCurrent(step: WizardStep) {
 .ob-stepper button:disabled { opacity: 0.35; cursor: not-allowed; }
 .ob-stepper span { min-width: 96px; text-align: center; font-size: 15px; font-weight: 700; color: var(--text-ink); }
 
+.ob-hint { font-size: 12.5px; color: var(--text-muted); line-height: 1.45; }
+
+/* Tipo de wallet */
+.ob-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ob-type { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--bg-surface); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
+.ob-type:hover { transform: translateY(-2px); border-color: var(--primary-mid); }
+.ob-type--on { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-light); }
+.ob-type-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; }
+.ob-type-name { font-size: 14.5px; font-weight: 800; color: var(--text-ink); }
+.ob-type-desc { font-size: 12px; line-height: 1.4; color: var(--text-muted); }
+
+/* Íconos de sello */
+.ob-icon-picker { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ob-arrow { width: 36px; height: 36px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--border); background: var(--bg-surface); color: var(--text-ink); cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
+.ob-arrow:hover { border-color: var(--primary-mid); transform: scale(1.06); }
+.ob-icon-strip { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.ob-icon-strip::-webkit-scrollbar { display: none; }
+.ob-icon { width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px; border: 1.5px solid var(--border); background: var(--bg-surface); color: var(--text-medium); cursor: pointer; scroll-snap-align: center; transition: all 0.15s; }
+.ob-icon--on { background: var(--ob-brand); border-color: var(--ob-brand); color: var(--ob-accent); transform: scale(1.08); }
+
 .ob-error, .ob-warn { margin: 0; padding: 10px 14px; border-radius: 10px; font-size: 13px; }
 .ob-error { background: var(--danger-bg); color: var(--danger); }
 .ob-warn { background: var(--amber-bg); color: var(--text-medium); }
@@ -366,12 +580,26 @@ function isCurrent(step: WizardStep) {
     var(--ob-brand);
   transition: background 0.4s ease;
 }
-.ob-showcase-inner { display: flex; flex-direction: column; align-items: center; gap: 22px; width: 100%; max-width: 360px; }
+.ob-showcase-inner { display: flex; flex-direction: column; align-items: center; gap: 22px; width: 100%; max-width: 440px; }
+.ob-carousel { width: 100%; display: flex; align-items: center; gap: 12px; outline: none; touch-action: pan-y; }
+.ob-carousel:focus-visible { border-radius: 24px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5); }
+.ob-carousel .ob-card-float { flex: 1; min-width: 0; }
+.ob-carousel-arrow { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; backdrop-filter: blur(6px); transition: background 0.15s, transform 0.15s; }
+.ob-carousel-arrow:hover { background: rgba(255, 255, 255, 0.26); transform: scale(1.08); }
+.ob-carousel-meta { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: -6px; }
+.ob-carousel-label { font-size: 14px; font-weight: 800; color: #fff; }
+.ob-dots { display: flex; gap: 6px; }
+.ob-dot { width: 8px; height: 8px; padding: 0; border: none; border-radius: 999px; background: rgba(255, 255, 255, 0.4); cursor: pointer; transition: width 0.25s, background 0.25s; }
+.ob-dot--on { width: 22px; background: #fff; }
 .ob-kicker { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.8); }
 .ob-card-float { width: 100%; display: flex; justify-content: center; filter: drop-shadow(0 30px 50px rgba(0, 0, 0, 0.35)); animation: ob-float 6s ease-in-out infinite; }
 .ob-perks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: rgba(255, 255, 255, 0.88); }
 
 .ob-fade-enter-active, .ob-fade-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
+.ob-slide-next-enter-active, .ob-slide-next-leave-active,
+.ob-slide-prev-enter-active, .ob-slide-prev-leave-active { transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.3, 0.9, 0.4, 1); }
+.ob-slide-next-enter-from, .ob-slide-prev-leave-to { opacity: 0; transform: translateX(36px) rotate(2deg) scale(0.96); }
+.ob-slide-next-leave-to, .ob-slide-prev-enter-from { opacity: 0; transform: translateX(-36px) rotate(-2deg) scale(0.96); }
 .ob-fade-enter-from { opacity: 0; transform: translateX(12px); }
 .ob-fade-leave-to { opacity: 0; transform: translateX(-12px); }
 
@@ -382,17 +610,22 @@ function isCurrent(step: WizardStep) {
 @media (max-width: 900px) {
   .ob { grid-template-columns: 1fr; }
   .ob-showcase { position: relative; height: auto; order: -1; padding: 28px 20px 36px; }
-  .ob-showcase-inner { max-width: 300px; }
+  .ob-showcase-inner { max-width: 380px; }
   .ob-perks { display: none; }
 }
 @media (max-width: 520px) {
   .ob-row { grid-template-columns: 1fr; }
   .ob-palettes { grid-template-columns: repeat(2, 1fr); }
+  .ob-types { grid-template-columns: 1fr; }
+  .ob-type { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 10px; }
+  .ob-type-desc { flex-basis: 100%; }
   .ob-actions { flex-direction: column-reverse; }
   .ob-btn { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ob-card-float, .ob-done-badge, .ob-spinner { animation: none; }
-  .ob-fade-enter-active, .ob-fade-leave-active { transition: none; }
+  .ob-fade-enter-active, .ob-fade-leave-active,
+  .ob-slide-next-enter-active, .ob-slide-next-leave-active,
+  .ob-slide-prev-enter-active, .ob-slide-prev-leave-active { transition: none; }
 }
 </style>

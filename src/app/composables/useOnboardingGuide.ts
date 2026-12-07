@@ -7,22 +7,26 @@ import type UseCase from '@/application/common/useCase/UseCase'
 import type { OnboardingProgress } from '@/domain/onboarding/OnboardingProgress'
 
 const HIDDEN_KEY_PREFIX = 'tribo.guide.hidden.'
+const EXPANDED_KEY_PREFIX = 'tribo.guide.expanded.'
 
-/** Ocultar la guía es una preferencia de este navegador (si falla el storage, solo no se recuerda). */
-function readHidden(orgId: string): boolean {
+/**
+ * Preferencias de la guía en este navegador, por organización. Si el storage falla
+ * (modo privado), solo no se recuerdan: no es crítico.
+ */
+function readFlag(prefix: string, orgId: string): boolean {
   try {
-    return localStorage.getItem(HIDDEN_KEY_PREFIX + orgId) === '1'
+    return localStorage.getItem(prefix + orgId) === '1'
   } catch {
     return false
   }
 }
 
-function writeHidden(orgId: string, hidden: boolean): void {
+function writeFlag(prefix: string, orgId: string, value: boolean): void {
   try {
-    if (hidden) localStorage.setItem(HIDDEN_KEY_PREFIX + orgId, '1')
-    else localStorage.removeItem(HIDDEN_KEY_PREFIX + orgId)
+    if (value) localStorage.setItem(prefix + orgId, '1')
+    else localStorage.removeItem(prefix + orgId)
   } catch {
-    // Sin storage disponible (modo privado): la guía vuelve a mostrarse, no es crítico.
+    // Sin storage disponible: se usa el valor por defecto la próxima vez.
   }
 }
 
@@ -36,6 +40,8 @@ export function useOnboardingGuide() {
 
   const progress = ref<OnboardingProgress | null>(null)
   const hidden = ref(false)
+  /** La guía arranca cerrada (solo el resumen); se recuerda si el usuario la abre. */
+  const expanded = ref(false)
 
   const steps = computed(() => ONBOARDING_STEPS.map(step => ({
     ...step,
@@ -56,7 +62,12 @@ export function useOnboardingGuide() {
 
   function setHidden(value: boolean) {
     hidden.value = value
-    if (orgStore.activeOrgId) writeHidden(orgStore.activeOrgId, value)
+    if (orgStore.activeOrgId) writeFlag(HIDDEN_KEY_PREFIX, orgStore.activeOrgId, value)
+  }
+
+  function setExpanded(value: boolean) {
+    expanded.value = value
+    if (orgStore.activeOrgId) writeFlag(EXPANDED_KEY_PREFIX, orgStore.activeOrgId, value)
   }
 
   function onVisibility() {
@@ -64,12 +75,13 @@ export function useOnboardingGuide() {
   }
 
   watch(() => orgStore.activeOrgId, (orgId) => {
-    hidden.value = orgId ? readHidden(orgId) : false
+    hidden.value = orgId ? readFlag(HIDDEN_KEY_PREFIX, orgId) : false
+    expanded.value = orgId ? readFlag(EXPANDED_KEY_PREFIX, orgId) : false
     void refresh()
   }, { immediate: true })
 
   onMounted(() => document.addEventListener('visibilitychange', onVisibility))
   onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibility))
 
-  return { progress, steps, nextStep, isComplete, hidden, setHidden, refresh }
+  return { progress, steps, nextStep, isComplete, hidden, setHidden, expanded, setExpanded, refresh }
 }
