@@ -7,6 +7,8 @@ import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import { useToast } from '@/app/composables/useToast'
 import { ApiError } from '@/infrastructure/http/ApiClient'
 import type { BillingPlan, SmsPack } from '@/app/stores/billing/BillingStore'
+import SharedPlanCard from '@/app/components/Billing/SharedPlanCard.vue'
+import { formatBusinessCount, SHARED_PLAN_ERRORS } from '@/domain/billing/entities/SharedPlan'
 
 const billingStore = useBillingStore()
 const orgStore = useOrganizationStore()
@@ -30,8 +32,12 @@ function isAlreadySubscribed(e: unknown): boolean {
 function isNoCustomer(e: unknown): boolean {
   return e instanceof ApiError && e.status === 404 && (e.body as { error?: string })?.error === 'NO_CUSTOMER'
 }
+function isIncludedInOtherPlan(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 409 && (e.body as { error?: string })?.error === SHARED_PLAN_ERRORS.includedInSharedPlan
+}
 function handleBillingError(e: unknown): void {
   if (isEmailNotVerified(e)) { showEmailVerifyModal.value = true; return }
+  if (isIncludedInOtherPlan(e)) { toast.show(managedByLabel.value, 'error'); return }
   toast.show('Error al procesar. Intenta de nuevo.', 'error')
 }
 
@@ -112,7 +118,7 @@ async function redirectToPortal(): Promise<void> {
  * 3. !isActive → checkout with targetPlanSlug
  */
 async function handlePlanAction(targetPlanSlug: string): Promise<void> {
-  if (redirecting.value) return
+  if (redirecting.value || billingStore.isIncludedInSharedPlan) return
   redirecting.value = targetPlanSlug
   try {
     await billingStore.fetchStatus()                   // fresh status
@@ -126,6 +132,11 @@ async function handlePlanAction(targetPlanSlug: string): Promise<void> {
     handleBillingError(e)
   }
 }
+
+// ── Plan compartido ───────────────────────────────────────────────────────────
+
+/** Un negocio incluido en el plan de otro no contrata ni administra su plan. */
+const managedByLabel = computed(() => `Lo administra ${billingStore.sharedPlan?.payerName ?? 'el negocio principal'}`)
 
 // ── Computed action button for the status section ─────────────────────────────
 
@@ -226,6 +237,9 @@ function planFeatures(plan: BillingPlan) {
   return [
     { label: `${plan.maxWallets} wallets`,                                                             included: true },
     { label: plan.maxPasses === null ? 'Pases ilimitados' : `${plan.maxPasses} pases`,                 included: true },
+    ...(plan.maxOrganizations != null
+      ? [{ label: plan.maxOrganizations > 1 ? `Hasta ${formatBusinessCount(plan.maxOrganizations)} con un solo pago` : formatBusinessCount(plan.maxOrganizations), included: true }]
+      : []),
     { label: 'Campañas email',                                                                         included: plan.emailCampaigns },
     { label: 'SMS con créditos',                                                                       included: plan.smsCampaigns },
     { label: `Analítica ${plan.analyticsLevel === 'full' ? 'completa' : 'básica'}`,                    included: true },
@@ -242,6 +256,7 @@ const currentPlanPrice = computed(() => billingStore.status?.plan?.price ?? -1)
 
 function isPlanDisabled(plan: BillingPlan): boolean {
   if (redirecting.value !== null) return true
+  if (billingStore.isIncludedInSharedPlan) return true
   if (billingStore.status?.plan?.slug === plan.slug) return true
   if (plan.price < currentPlanPrice.value) return true
   return false
@@ -249,13 +264,14 @@ function isPlanDisabled(plan: BillingPlan): boolean {
 
 function planButtonLabel(plan: BillingPlan): string {
   if (redirecting.value === plan.slug) return 'Redirigiendo…'
+  if (billingStore.isIncludedInSharedPlan && billingStore.status?.plan?.slug !== plan.slug) return managedByLabel.value
   if (billingStore.status?.plan?.slug === plan.slug) return 'Plan actual'
   if (plan.price < currentPlanPrice.value) return 'Plan inferior'
   return 'Seleccionar plan'
 }
 
 function planButtonStyle(plan: BillingPlan): Record<string, string> {
-  if (billingStore.status?.plan?.slug === plan.slug || plan.price < currentPlanPrice.value) {
+  if (billingStore.isIncludedInSharedPlan || billingStore.status?.plan?.slug === plan.slug || plan.price < currentPlanPrice.value) {
     return { background: 'var(--bg-subtle)', color: 'var(--text-faint)', cursor: 'not-allowed' }
   }
   return { background: 'var(--amber)', color: 'var(--primary)' }
@@ -369,8 +385,17 @@ function planButtonStyle(plan: BillingPlan): Record<string, string> {
               </template>
             </div>
 
+            <!-- Negocio incluido en el plan de otro: el plan se administra allá -->
+            <span
+              v-if="billingStore.isIncludedInSharedPlan"
+              style="padding: 10px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 600; background: var(--bg-field); color: var(--text-muted); white-space: nowrap;"
+            >
+              {{ managedByLabel }}
+            </span>
+
             <!-- Primary action button (computed from planAction) -->
             <button
+              v-else
               :disabled="redirecting !== null"
               style="display: flex; align-items: center; gap: 7px; padding: 10px 18px; border-radius: 9px; font-size: 13px; font-weight: 700; border: none; cursor: pointer; white-space: nowrap; font-family: inherit; transition: opacity 0.15s;"
               :style="redirecting !== null
@@ -419,6 +444,14 @@ function planButtonStyle(plan: BillingPlan): Record<string, string> {
         </div>
       </div>
     </section>
+
+    <!-- ── Plan compartido: negocios incluidos ─────────────────────────────── -->
+    <SharedPlanCard
+      v-if="!fetching && billingStore.sharedPlan"
+      :shared-plan="billingStore.sharedPlan"
+      :active-organization-id="activeOrgId"
+      :plan-name="billingStore.status?.plan?.name ?? null"
+    />
 
     <!-- ── SECCIÓN B: Planes disponibles ─────────────────────────────────── -->
     <section>
