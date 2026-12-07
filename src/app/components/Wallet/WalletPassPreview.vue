@@ -10,7 +10,7 @@ import type { HexColor } from '@/application/wallet/utils/colorContrast'
 
 /**
  * Estimado de cómo se verá el pase en Apple Wallet: mismo acomodo de campos, franja con
- * degradado fondo→acento, sellos y QR. Usa los colores efectivos (incluye el oscurecido
+ * degradado fondo→acento (o sólida), sellos y QR. Usa los colores efectivos (incluye el oscurecido
  * automático del fondo cuando el texto es blanco).
  */
 const props = withDefaults(defineProps<{
@@ -42,6 +42,7 @@ const colors = computed(() => resolvePreviewColors({
   accent: props.accent,
   text: props.textColor,
   label: props.labelColor,
+  solidStrip: model.value.solidStrip,
 }))
 const qrSize = computed(() => (props.compact ? QR_SIZE_PX.compact : QR_SIZE_PX.regular))
 

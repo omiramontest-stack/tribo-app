@@ -6,7 +6,8 @@ import ImageUploadField from '@/app/components/Shared/ImageUploadField.vue'
 import { ONBOARDING_STAMP_ICON_IDS, useOnboardingWizard, WIZARD_STEPS, type WizardStep } from '@/app/composables/useOnboardingWizard'
 import { useWalletCreateModal } from '@/app/composables/useWalletCreateModal'
 import { COUNTRIES } from '@/app/config/countries'
-import { BRAND_PALETTES, INDUSTRIES } from '@/app/config/industries'
+import { INDUSTRIES } from '@/app/config/industries'
+import BrandPalettePicker from '@/app/components/Wallet/BrandPalettePicker.vue'
 import { getStampIcon } from '@/app/config/stampIcons'
 import { walletTypeConfig } from '@/app/config/walletTypeConfig'
 import {
@@ -240,20 +241,7 @@ function isCurrent(step: WizardStep) {
 
             <fieldset class="ob-field">
               <legend class="ob-label">Colores</legend>
-              <div class="ob-palettes">
-                <button
-                  v-for="p in BRAND_PALETTES"
-                  :key="p.name"
-                  type="button"
-                  class="ob-palette"
-                  :class="{ 'ob-palette--on': wizard.form.primaryColor === p.primary && wizard.form.accentColor === p.accent }"
-                  :aria-label="`Paleta ${p.name}`"
-                  @click="wizard.form.primaryColor = p.primary; wizard.form.accentColor = p.accent"
-                >
-                  <span class="ob-palette-swatch" :style="{ background: `linear-gradient(135deg, ${p.primary} 55%, ${p.accent} 55%)` }" />
-                  <span class="ob-palette-name">{{ p.name }}</span>
-                </button>
-              </div>
+              <BrandPalettePicker v-model:primary="wizard.form.primaryColor" v-model:accent="wizard.form.accentColor" />
               <div class="ob-custom-colors">
                 <label class="ob-color"><input v-model="wizard.form.primaryColor" type="color" /> Fondo</label>
                 <label class="ob-color"><input v-model="wizard.form.accentColor" type="color" /> Acento</label>
@@ -509,13 +497,7 @@ function isCurrent(step: WizardStep) {
 .ob-chip:hover { border-color: var(--primary-mid); }
 .ob-chip--on { border-color: var(--primary); background: var(--primary); color: #fff; }
 
-.ob-palettes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.ob-palette { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--bg-surface); font: inherit; cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
-.ob-palette:hover { transform: translateY(-1px); }
-.ob-palette--on { border-color: var(--primary-mid); box-shadow: 0 0 0 3px var(--primary-light); }
-.ob-palette-swatch { width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0; }
-.ob-palette-name { font-size: 13px; font-weight: 600; color: var(--text-medium); }
-.ob-custom-colors { display: flex; gap: 16px; margin-top: 4px; }
+.ob-custom-colors { display: flex; gap: 16px; margin-top: 12px; }
 .ob-color { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); cursor: pointer; }
 .ob-color input { width: 34px; height: 28px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-surface); cursor: pointer; }
 
@@ -617,7 +599,6 @@ function isCurrent(step: WizardStep) {
 }
 @media (max-width: 520px) {
   .ob-row { grid-template-columns: 1fr; }
-  .ob-palettes { grid-template-columns: repeat(2, 1fr); }
   .ob-types { grid-template-columns: 1fr; }
   .ob-type { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 10px; }
   .ob-type-desc { flex-basis: 100%; }

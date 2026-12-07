@@ -3,7 +3,7 @@ import type {
   BundleRules, GiftcardRules, CouponRules, DaypassRules,
 } from '@/domain/wallet/entities/WalletRules'
 import {
-  WHITE, ensureWcagContrast, iconColorOnWhite, type HexColor,
+  WHITE, ensureWcagContrast, iconColorOnWhite, isSameColor, type HexColor,
 } from '@/application/wallet/utils/colorContrast'
 
 /**
@@ -41,6 +41,8 @@ export interface PassPreviewModel {
   stamps: PreviewStamps | null
   /** Tipos con franja de color (storeCard). Membresía/cupón/evento no la tienen. */
   hasStrip: boolean
+  /** Franja del color del fondo, sin degradado (cashback: Apple no le pone imagen). */
+  solidStrip: boolean
   secondary: PreviewField[]
 }
 
@@ -68,6 +70,7 @@ const PREVIEW_BUILDERS: { [K in WalletRules['type']]: PreviewBuilder<Extract<Wal
     primary: null,
     stamps: { total: r.totalStamps, filled: sampleProgress(r.totalStamps), iconId: r.stampIcon, customSvg: r.stampCustomSvg },
     hasStrip: true,
+    solidStrip: false,
     secondary: [{ label: HOLDER_LABEL, value: holder }, { label: 'RECOMPENSA', value: r.reward }],
   }),
   points: (r: PointsRules, holder) => ({
@@ -75,6 +78,7 @@ const PREVIEW_BUILDERS: { [K in WalletRules['type']]: PreviewBuilder<Extract<Wal
     primary: { label: r.pointsLabel.toUpperCase(), value: String(sampleProgress(r.rewardThreshold)) },
     stamps: null,
     hasStrip: true,
+    solidStrip: false,
     secondary: [{ label: HOLDER_LABEL, value: holder }, { label: 'RECOMPENSA', value: r.reward }],
   }),
   cashback: (r: CashbackRules, holder) => ({
@@ -82,6 +86,7 @@ const PREVIEW_BUILDERS: { [K in WalletRules['type']]: PreviewBuilder<Extract<Wal
     primary: { label: 'SALDO CASHBACK', value: money(0, r.currency) },
     stamps: null,
     hasStrip: true,
+    solidStrip: true,
     secondary: [{ label: 'TITULAR', value: holder }, { label: EXPIRES_LABEL, value: expiryValue(r) }],
   }),
   membership: (r: MembershipRules, holder) => ({
@@ -89,6 +94,7 @@ const PREVIEW_BUILDERS: { [K in WalletRules['type']]: PreviewBuilder<Extract<Wal
     primary: { label: 'NIVEL', value: r.level },
     stamps: null,
     hasStrip: false,
+    solidStrip: false,
     secondary: [{ label: 'MIEMBRO DESDE', value: PREVIEW_SAMPLE.memberSince }, { label: HOLDER_LABEL, value: holder }],
   }),
   bundle: (r: BundleRules, holder) => ({
@@ -96,6 +102,7 @@ const PREVIEW_BUILDERS: { [K in WalletRules['type']]: PreviewBuilder<Extract<Wal
     primary: { label: 'De un total de', value: `${r.totalUses} ${r.label}` },
     stamps: null,
     hasStrip: true,
+    solidStrip: false,
     secondary: [{ label: 'TITULAR', value: holder }, { label: EXPIRES_LABEL, value: expiryValue(r) }],
   }),
   giftcard: (r: GiftcardRules, holder) => ({
@@ -103,6 +110,7 @@ const PREVIEW_BUILDERS: { [K in WalletRules['type']]: PreviewBuilder<Extract<Wal
     primary: { label: 'Saldo disponible', value: money(r.initialBalance, r.currency) },
     stamps: null,
     hasStrip: true,
+    solidStrip: false,
     secondary: [{ label: 'TITULAR', value: holder }, { label: EXPIRES_LABEL, value: expiryValue(r) }],
   }),
   coupon: (r: CouponRules, holder) => ({
@@ -113,6 +121,7 @@ const PREVIEW_BUILDERS: { [K in WalletRules['type']]: PreviewBuilder<Extract<Wal
     },
     stamps: null,
     hasStrip: false,
+    solidStrip: false,
     secondary: [{ label: 'TITULAR', value: holder }, { label: 'ESTADO', value: 'Disponible' }],
   }),
   daypass: (r: DaypassRules, holder) => ({
@@ -120,6 +129,7 @@ const PREVIEW_BUILDERS: { [K in WalletRules['type']]: PreviewBuilder<Extract<Wal
     primary: { label: 'EVENTO', value: r.eventName || 'Tu evento' },
     stamps: null,
     hasStrip: false,
+    solidStrip: false,
     secondary: [{ label: 'ASISTENTE', value: holder }, { label: 'LUGAR', value: r.venue || '—' }],
   }),
 }
@@ -137,6 +147,8 @@ export interface PreviewColorInput {
   /** `null` = automático (texto blanco). */
   text: HexColor | null
   label: HexColor | null
+  /** Franja sólida aunque el acento sea distinto (tipos sin imagen de franja). */
+  solidStrip?: boolean
 }
 
 export interface PreviewColors {
@@ -145,7 +157,10 @@ export interface PreviewColors {
   accent: HexColor
   text: HexColor
   label: HexColor
-  /** Franja: degradado diagonal del fondo al acento (como `GradientStripGenerator`). */
+  /**
+   * Franja: degradado diagonal del fondo al acento (como `GradientStripGenerator`);
+   * sólida si acento = fondo o el tipo no lleva franja.
+   */
   stripGradient: string
   /** Ícono de los sellos activos (dentro del círculo blanco). */
   stampIcon: HexColor
@@ -159,12 +174,14 @@ export function resolvePreviewColors(input: PreviewColorInput): PreviewColors {
   const text = input.text ?? WHITE
   const isWhiteText = text.toUpperCase() === WHITE
   const background = isWhiteText ? ensureWcagContrast(input.background) : input.background
+  // Comparar con el fondo original: si se oscureció, la franja sigue siendo de un solo color.
+  const isSolid = !!input.solidStrip || isSameColor(input.accent, input.background)
   return {
     background,
     accent: input.accent,
     text,
     label: input.label ?? WHITE,
-    stripGradient: `linear-gradient(${STRIP_GRADIENT_ANGLE_DEG}deg, ${background} 0%, ${input.accent} 100%)`,
+    stripGradient: isSolid ? background : `linear-gradient(${STRIP_GRADIENT_ANGLE_DEG}deg, ${background} 0%, ${input.accent} 100%)`,
     stampIcon: iconColorOnWhite(background),
     backgroundDarkened: background.toUpperCase() !== input.background.toUpperCase(),
   }

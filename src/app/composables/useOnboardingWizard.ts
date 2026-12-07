@@ -4,7 +4,8 @@ import { useWalletStore } from '@/app/stores/wallet/WalletStore'
 import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import type { Organization } from '@/domain/organization/entities/Organization'
 import { COUNTRIES, currencyForCountry } from '@/app/config/countries'
-import { BRAND_PALETTES, findIndustry, INDUSTRIES } from '@/app/config/industries'
+import { findIndustry, INDUSTRIES } from '@/app/config/industries'
+import { DEFAULT_BRAND_PALETTE } from '@/app/config/brandPalettes'
 import { STAMP_ICONS } from '@/app/config/stampIcons'
 import {
   buildFirstWalletDto, buildFirstWalletRules, cycleItem, firstWalletNeedsReward,
@@ -35,15 +36,14 @@ export function useOnboardingWizard() {
   const createdWalletId = ref<string | null>(null)
   const cardError = ref('')
 
-  const [defaultPalette] = BRAND_PALETTES
   const form = reactive({
     organizationName: '',
     industry: '',
     countryCode: COUNTRIES[0].code,
     phone: '',
     logoUrl: '',
-    primaryColor: defaultPalette.primary,
-    accentColor: defaultPalette.accent,
+    primaryColor: DEFAULT_BRAND_PALETTE.primary,
+    accentColor: DEFAULT_BRAND_PALETTE.accent,
     createCard: true,
     walletType: 'stamps' as FirstWalletType,
     reward: INDUSTRIES[0].suggestedReward,

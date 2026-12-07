@@ -5,12 +5,14 @@ import { useWalletStore } from '@/app/stores/wallet/WalletStore'
 import { useToast } from '@/app/composables/useToast'
 import { parseApiError } from '@/app/composables/useApiError'
 import { buildNewWalletTheme } from '@/application/wallet/utils/walletDesign'
+import { DEFAULT_BRAND_PALETTE } from '@/app/config/brandPalettes'
 import { walletTypesForCreation, findWalletTypeConfig } from '@/app/config/walletTypeConfig'
 import { useSupportStore } from '@/app/stores/support/SupportStore'
 import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
 import WalletRulesForm from '@/app/components/Wallet/WalletRulesForm.vue'
 import ThemeEditor from '@/app/components/Wallet/ThemeEditor.vue'
 import WalletPassPreview from '@/app/components/Wallet/WalletPassPreview.vue'
+import BrandPalettePicker from '@/app/components/Wallet/BrandPalettePicker.vue'
 import TextColorField from '@/app/components/Wallet/TextColorField.vue'
 import { readTextColors, textContrastIssues } from '@/application/wallet/utils/walletTextColor'
 import type { CreateWalletDto } from '@/application/wallet/dto/CreateWalletDto'
@@ -47,8 +49,8 @@ function freshForm(): CreateWalletForm {
     type:          'stamps',
     businessName:  '',
     logoUrl:       '',
-    primaryColor:  '#1B3A2D',
-    accentColor:   '#F5A623',
+    primaryColor:  DEFAULT_BRAND_PALETTE.primary,
+    accentColor:   DEFAULT_BRAND_PALETTE.accent,
     description:   '',
     businessRules: '',
     theme:         buildNewWalletTheme(null),
@@ -345,6 +347,15 @@ async function handleSubmit() {
                           </div>
                         </div>
                         <p v-if="uploadError" class="field-error">{{ uploadError }}</p>
+                      </div>
+
+                      <div class="field full-span">
+                        <span class="field-label">Colores sugeridos</span>
+                        <BrandPalettePicker
+                          v-model:primary="form.primaryColor"
+                          v-model:accent="form.accentColor"
+                          :solid-only="form.type === 'cashback'"
+                        />
                       </div>
 
                       <div class="field">
