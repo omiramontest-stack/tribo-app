@@ -6,11 +6,9 @@ import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import { useBillingStore } from '@/app/stores/billing/BillingStore'
 import { useTheme } from '@/app/composables/useTheme'
 import { useToast } from '@/app/composables/useToast'
-import { ApiError } from '@/infrastructure/http/ApiClient'
-import CreateOrgForm from '@/app/components/Shared/CreateOrgForm.vue'
 import { canAddBusiness, type Organization } from '@/domain/organization/entities/Organization'
-import type { OnboardingDto } from '@/domain/organization/repository/OrganizationRepository'
-import { canAddOrganization, formatBusinessCount, SHARED_PLAN_ERRORS } from '@/domain/billing/entities/SharedPlan'
+import { canAddOrganization, formatBusinessCount } from '@/domain/billing/entities/SharedPlan'
+import { ADD_BUSINESS_ROUTE } from '@/app/config/onboardingMode'
 
 const props = withDefaults(defineProps<{ dark?: boolean }>(), { dark: false })
 const { isDark } = useTheme()
@@ -38,11 +36,6 @@ const open        = ref(false)
 const trigger     = ref<HTMLElement | null>(null)
 const switching   = ref(false)
 const loadingList = ref(false)
-
-// Modal state
-const showCreate  = ref(false)
-const creating    = ref(false)
-const createError = ref('')
 
 function getInitials(name: string = ''): string {
   return name.split(' ').slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('')
@@ -102,47 +95,17 @@ const canAdd = computed(() => canAddOrganization(sharedPlan.value))
 /** Cupo visible junto a "Nueva organización" (p. ej. "1/2"). */
 const slotsLabel = computed(() => sharedPlan.value ? `${sharedPlan.value.used}/${sharedPlan.value.maxOrganizations}` : null)
 
-const createSubtitle = computed(() => {
-  const plan = sharedPlan.value
-  if (!plan) return 'Serás el owner y tendrás un trial de 14 días.'
-  return `Serás el owner. Se incluye en el plan de ${plan.payerName}, sin pago extra (${plan.used + 1} de ${formatBusinessCount(plan.maxOrganizations)}).`
-})
-
 function goUpgrade() {
   open.value = false
   toast.show(`Tu plan incluye ${formatBusinessCount(sharedPlan.value?.maxOrganizations ?? 1)}. Sube de plan para agregar más.`, 'error')
   router.push({ name: 'Billing' })
 }
 
-function isLimitReached(e: unknown): boolean {
-  return e instanceof ApiError && (e.body as { error?: string } | null)?.error === SHARED_PLAN_ERRORS.limitReached
-}
-
+/** Agregar negocio = el mismo onboarding del primero (negocio, marca y primera wallet). */
 function openCreate() {
   if (!canAdd.value) { goUpgrade(); return }
   open.value = false
-  createError.value = ''
-  showCreate.value = true
-}
-
-async function handleCreateSubmit(dto: OnboardingDto) {
-  creating.value = true
-  createError.value = ''
-  try {
-    const newOrg = await orgStore.createOrg(dto)
-    await authStore.switchOrg(newOrg)
-    showCreate.value = false
-    toast.show('Organización creada', 'success')
-    router.push({ name: 'Dashboard' })
-  } catch (e: unknown) {
-    const body = e instanceof ApiError ? (e.body as { message?: string } | null) : null
-    createError.value = body?.message ?? 'Error al crear la organización'
-    toast.show(createError.value, 'error')
-    // El cupo cambió (p. ej. desde otra pestaña): refresca para mostrarlo bien.
-    if (isLimitReached(e)) billingStore.fetchStatus().catch(() => { /* best-effort */ })
-  } finally {
-    creating.value = false
-  }
+  router.push(ADD_BUSINESS_ROUTE)
 }
 
 function handleOutsideClick(e: MouseEvent) {
@@ -307,76 +270,5 @@ onUnmounted(() => document.removeEventListener('mousedown', handleOutsideClick))
       </div>
     </div>
   </div>
-
-  <!-- Modal: Crear organización -->
-  <Teleport to="body">
-    <Transition name="modal">
-      <div
-        v-if="showCreate"
-        class="fixed inset-0 z-[200] flex items-center justify-center p-4"
-        style="background: rgba(0,0,0,0.5);"
-        @mousedown.self="showCreate = false"
-      >
-        <div
-          class="w-full rounded-2xl shadow-2xl flex flex-col"
-          style="max-width: 520px; max-height: calc(100dvh - 48px); background: var(--bg-surface); border: 1px solid var(--border); overflow: hidden;"
-        >
-          <!-- Header fijo -->
-          <div
-            class="flex items-center justify-between shrink-0"
-            style="padding: 20px 24px 16px; border-bottom: 1px solid var(--border);"
-          >
-            <div>
-              <h2 style="font-size: 16px; font-weight: 800; color: var(--text-ink); margin: 0 0 3px; letter-spacing: -0.01em;">
-                Nueva organización
-              </h2>
-              <p style="font-size: 12px; color: var(--text-muted); margin: 0;">
-                {{ createSubtitle }}
-              </p>
-            </div>
-            <button
-              style="background: none; border: none; cursor: pointer; padding: 6px; border-radius: 8px; color: var(--text-muted); display: grid; place-items: center; flex-shrink: 0;"
-              @click="showCreate = false"
-            >
-              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24">
-                <path d="M18 6L6 18M6 6l12 12"/>
-              </svg>
-            </button>
-          </div>
-
-          <!-- Formulario scrollable -->
-          <div style="padding: 20px 24px 24px; overflow-y: auto;">
-            <CreateOrgForm
-              :loading="creating"
-              :server-error="createError"
-              submit-label="Crear organización"
-              :show-cancel="true"
-              @submit="handleCreateSubmit"
-              @cancel="showCreate = false"
-            />
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
 </template>
 
-<style scoped>
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity 0.18s ease;
-}
-.modal-enter-active > div,
-.modal-leave-active > div {
-  transition: transform 0.18s ease, opacity 0.18s ease;
-}
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-.modal-enter-from > div,
-.modal-leave-to > div {
-  transform: scale(0.97) translateY(8px);
-  opacity: 0;
-}
-</style>

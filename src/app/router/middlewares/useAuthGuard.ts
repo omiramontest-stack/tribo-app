@@ -2,6 +2,7 @@ import type { Router } from 'vue-router'
 import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
 import { useSupportStore } from '@/app/stores/support/SupportStore'
+import { isAddBusinessQuery } from '@/app/config/onboardingMode'
 
 /** Rutas visibles para cualquiera, con o sin sesión, sin redirecciones (onboarding, org…). */
 const ALWAYS_PUBLIC_ROUTES = new Set([
@@ -50,7 +51,8 @@ export function useAuthGuard(router: Router) {
       const hasOrg = orgStore.organizations.length > 0
 
       if (to.name === 'Onboarding') {
-        return hasOrg ? next({ name: 'Dashboard' }) : next()
+        // Con negocio ya creado solo se entra para agregar otro (desde el selector de negocios).
+        return hasOrg && !isAddBusinessQuery(to.query) ? next({ name: 'Dashboard' }) : next()
       }
 
       if (to.name === 'Login') {
