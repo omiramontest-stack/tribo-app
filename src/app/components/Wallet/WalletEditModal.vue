@@ -10,6 +10,7 @@ import WalletSettingsForm from '@/app/components/Wallet/WalletSettingsForm.vue'
 import { walletSettingsOf, type WalletSettings } from '@/domain/wallet/entities/WalletSettings'
 import WalletPassPreview from '@/app/components/Wallet/WalletPassPreview.vue'
 import TextColorField from '@/app/components/Wallet/TextColorField.vue'
+import BrandPalettePicker from '@/app/components/Wallet/BrandPalettePicker.vue'
 import { readTextColors, textContrastIssues } from '@/application/wallet/utils/walletTextColor'
 import { buildWalletDesignUpdate, toEditableWalletDesign } from '@/application/wallet/utils/walletDesign'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
@@ -318,6 +319,14 @@ function close() {
               </div>
 
               <!-- Colors -->
+              <div class="field">
+                <span class="field-label">Colores sugeridos</span>
+                <BrandPalettePicker
+                  v-model:primary="form.primaryColor"
+                  v-model:accent="form.accentColor"
+                  :solid-only="wallet.type === 'cashback'"
+                />
+              </div>
               <div class="form-grid-2">
                 <div class="field">
                   <label class="field-label">Fondo</label>
