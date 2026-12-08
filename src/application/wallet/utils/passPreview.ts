@@ -1,3 +1,4 @@
+import { formatMoney } from '@/application/analytics/analyticsFormat'
 import type {
   WalletRules, StampsRules, PointsRules, CashbackRules, MembershipRules,
   BundleRules, GiftcardRules, CouponRules, DaypassRules,
@@ -54,8 +55,9 @@ function expiryValue(rules: { expiresInDays: number | null }): string {
   return rules.expiresInDays ? PREVIEW_SAMPLE.expiresAt : NO_EXPIRY_LABEL
 }
 
+/** Mismo formato que la API en los pases: "$200.00" en MXN, "USD 200.00" en otras monedas. */
 function money(amount: number, currency: string): string {
-  return `${currency} ${amount.toFixed(2)}`
+  return formatMoney(amount, currency)
 }
 
 function sampleProgress(total: number): number {
@@ -105,13 +107,14 @@ const PREVIEW_BUILDERS: { [K in WalletRules['type']]: PreviewBuilder<Extract<Wal
     solidStrip: false,
     secondary: [{ label: 'TITULAR', value: holder }, { label: EXPIRES_LABEL, value: expiryValue(r) }],
   }),
+  // Igual que el pase real: el saldo una sola vez; el encabezado solo con vencimiento.
   giftcard: (r: GiftcardRules, holder) => ({
-    header: { label: 'SALDO', value: money(r.initialBalance, r.currency) },
+    header: r.expiresInDays ? { label: 'VENCE', value: PREVIEW_SAMPLE.expiresAt } : null,
     primary: { label: 'Saldo disponible', value: money(r.initialBalance, r.currency) },
     stamps: null,
     hasStrip: true,
     solidStrip: false,
-    secondary: [{ label: 'TITULAR', value: holder }, { label: EXPIRES_LABEL, value: expiryValue(r) }],
+    secondary: [{ label: 'TITULAR', value: holder }],
   }),
   coupon: (r: CouponRules, holder) => ({
     header: null,
