@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { formatMoney } from '@/application/analytics/analyticsFormat'
+import type { GiftcardRules } from '@/domain/wallet/entities/WalletRules'
 import {
   expiryAfterReload,
   giftcardAmountIssue,
   giftcardBalanceAfter,
-  giftcardReloadShortcuts,
+  giftcardAmountShortcuts,
   giftcardShortfall,
   parseMoneyInput,
   type GiftcardAction,
@@ -21,7 +22,8 @@ const props = defineProps<{
   action: GiftcardAction
   currency: string
   balance: number
-  initialBalance: number
+  /** Reglas de la wallet: dan los atajos de recarga. */
+  rules: Pick<GiftcardRules, 'initialBalance' | 'presetAmounts'>
   /** Vencimiento actual del pase y días de vigencia de la wallet (la recarga la renueva). */
   expiresAt: string | null
   validityDays: number | null
@@ -41,7 +43,7 @@ const after = computed(() =>
   amount.value !== null && !issue.value ? giftcardBalanceAfter(props.action, props.balance, amount.value) : null)
 const shortfall = computed(() =>
   issue.value === 'insufficient_balance' && amount.value !== null ? giftcardShortfall(props.balance, amount.value) : 0)
-const shortcuts = computed(() => (isReload.value ? giftcardReloadShortcuts(props.initialBalance) : []))
+const shortcuts = computed(() => (isReload.value ? giftcardAmountShortcuts(props.rules) : []))
 const renewedExpiry = computed(() => (isReload.value ? expiryAfterReload(props.expiresAt, props.validityDays) : null))
 
 const money = (value: number) => formatMoney(value, props.currency)

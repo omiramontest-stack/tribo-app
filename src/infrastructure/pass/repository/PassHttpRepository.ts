@@ -37,6 +37,7 @@ export class PassHttpRepository implements PassRepository {
       phone: pass.phone,
       ...(pass.email ? { email: pass.email } : {}),
       ...(pass.photoUrl ? { photoUrl: pass.photoUrl } : {}),
+      ...(pass.data.type === 'giftcard' ? { initialBalance: pass.data.initialBalance } : {}),
     })
   }
 

@@ -12,6 +12,7 @@ import type UseCase from '@/application/common/useCase/UseCase'
 import type { GeneratePassDto } from '@/application/pass/dto/GeneratePassDto'
 import { PassHandlerError } from '@/application/pass/error/PassHandlerError'
 import { PassErrorCodes } from '@/application/pass/error/enum/PassErrorCodes'
+import { resolveInitialBalance } from '@/domain/pass/giftcard'
 
 @injectable()
 export default class GeneratePassUseCase implements UseCase<GeneratePassDto, Pass> {
@@ -39,12 +40,12 @@ export default class GeneratePassUseCase implements UseCase<GeneratePassDto, Pas
       photoUrl: dto.photoUrl,
       customerName: `${dto.firstName} ${dto.lastName}`,
       createdAt: now,
-      data: this._buildPassData(wallet.type, wallet.rules, now),
+      data: this._buildPassData(wallet.type, wallet.rules, now, dto.initialBalance),
     }
     return this._passRepository.save(pass)
   }
 
-  private _buildPassData(type: WalletType, rules: WalletRules, now: string): PassData {
+  private _buildPassData(type: WalletType, rules: WalletRules, now: string, chosenBalance?: number): PassData {
     switch (type) {
       case 'stamps':
         return { type: 'stamps', currentStamps: 0 }
@@ -66,8 +67,10 @@ export default class GeneratePassUseCase implements UseCase<GeneratePassDto, Pas
         return { type: 'bundle', remainingUses: r.totalUses }
       }
       case 'giftcard': {
-        const r = rules as GiftcardRules
-        return { type: 'giftcard', initialBalance: r.initialBalance, currentBalance: r.initialBalance }
+        const initialBalance = resolveInitialBalance(chosenBalance ?? null, rules as GiftcardRules)
+        if (initialBalance === null)
+          throw new PassHandlerError(PassErrorCodes.INITIAL_BALANCE_REQUIRED, 'Indica el monto con el que se carga la gift card')
+        return { type: 'giftcard', initialBalance, currentBalance: initialBalance }
       }
       case 'coupon': {
         const r = rules as CouponRules

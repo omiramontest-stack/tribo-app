@@ -9,6 +9,9 @@ import {
   STAMP_ICON_CATEGORY_LABELS,
 } from '@/app/config/stampIcons'
 import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
+import { formatMoney } from '@/application/analytics/analyticsFormat'
+import { GIFTCARD_DEFAULT_PRESETS, MAX_GIFTCARD_PRESETS, normalizePresetAmounts, parseMoneyInput } from '@/domain/pass/giftcard'
+import { MAX_MONEY_AMOUNT } from '@/domain/wallet/entities/WalletSettings'
 import { ref } from 'vue'
 
 const STAMP_ICON_GROUPS = groupedStampIcons()
@@ -32,6 +35,31 @@ function onImageFileChange(e: Event, rules: DaypassRules) {
 function onImageDrop(e: DragEvent, rules: DaypassRules) {
   const file = e.dataTransfer?.files?.[0]
   if (file) handleImageFile(file, rules)
+}
+
+// ── Gift card: carga sugerida opcional y montos rápidos para emitir ──
+const presetDraft = ref('')
+const DEFAULT_PRESETS_LABEL = GIFTCARD_DEFAULT_PRESETS.map(value => value.toLocaleString('es-MX')).join(', ')
+
+function isValidGiftcardAmount(value: number | null): value is number {
+  return value !== null && value > 0 && value <= MAX_MONEY_AMOUNT
+}
+
+/** Vacío = sin sugerencia: el monto se elige en cada emisión. */
+function setGiftcardSuggested(rules: GiftcardRules, raw: string) {
+  const value = parseMoneyInput(raw)
+  rules.initialBalance = isValidGiftcardAmount(value) ? value : null
+}
+
+function addGiftcardPreset(rules: GiftcardRules) {
+  const value = parseMoneyInput(presetDraft.value)
+  if (!isValidGiftcardAmount(value) || (rules.presetAmounts?.length ?? 0) >= MAX_GIFTCARD_PRESETS) return
+  rules.presetAmounts = normalizePresetAmounts([...(rules.presetAmounts ?? []), value])
+  presetDraft.value = ''
+}
+
+function removeGiftcardPreset(rules: GiftcardRules, value: number) {
+  rules.presetAmounts = (rules.presetAmounts ?? []).filter(preset => preset !== value)
 }
 </script>
 
@@ -425,13 +453,45 @@ function onImageDrop(e: DragEvent, rules: DaypassRules) {
   <!-- ── Giftcard ────────────────────────────────────────────── -->
   <template v-else-if="type === 'giftcard'">
     <div class="field">
-      <label class="field-label">Saldo inicial</label>
+      <label class="field-label">
+        Saldo sugerido
+        <span class="field-label-hint">(opcional)</span>
+      </label>
       <input
-        v-model.number="(rules as GiftcardRules).initialBalance"
-        type="number" min="1" placeholder="500"
+        :value="(rules as GiftcardRules).initialBalance ?? ''"
+        type="text" inputmode="decimal" placeholder="Sin sugerencia"
         class="field-input"
+        @change="setGiftcardSuggested(rules as GiftcardRules, ($event.target as HTMLInputElement).value)"
       />
-      <p class="field-hint">Monto prepagado que tendrá cada tarjeta al emitirse.</p>
+      <p class="field-hint">El monto de cada tarjeta se elige al emitirla; este valor solo aparece precargado.</p>
+    </div>
+    <div class="field">
+      <label class="field-label">
+        Montos rápidos
+        <span class="field-label-hint">(hasta {{ MAX_GIFTCARD_PRESETS }})</span>
+      </label>
+      <div v-if="(rules as GiftcardRules).presetAmounts?.length" class="preset-chips">
+        <span v-for="value in (rules as GiftcardRules).presetAmounts" :key="value" class="preset-chip">
+          {{ formatMoney(value, (rules as GiftcardRules).currency) }}
+          <button
+            type="button" class="preset-chip-remove"
+            :aria-label="`Quitar ${formatMoney(value, (rules as GiftcardRules).currency)}`"
+            @click="removeGiftcardPreset(rules as GiftcardRules, value)"
+          >×</button>
+        </span>
+      </div>
+      <div v-if="((rules as GiftcardRules).presetAmounts?.length ?? 0) < MAX_GIFTCARD_PRESETS" class="preset-add">
+        <input
+          v-model="presetDraft"
+          type="text" inputmode="decimal" placeholder="Ej. 300"
+          class="field-input"
+          @keydown.enter.prevent="addGiftcardPreset(rules as GiftcardRules)"
+        />
+        <button type="button" class="preset-add-btn" :disabled="!presetDraft.trim()" @click="addGiftcardPreset(rules as GiftcardRules)">
+          Agregar
+        </button>
+      </div>
+      <p class="field-hint">Botones para elegir el monto al emitir o recargar. Sin montos rápidos se ofrecen {{ DEFAULT_PRESETS_LABEL }}.</p>
     </div>
     <div class="field">
       <label class="field-label">Moneda</label>
@@ -605,6 +665,47 @@ function onImageDrop(e: DragEvent, rules: DaypassRules) {
   font-size: 11px;
   color: var(--danger);
 }
+
+/* Gift card: montos rápidos */
+.preset-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 4px 0 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-surface);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-medium);
+}
+.preset-chip-remove {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.preset-chip-remove:hover { background: var(--danger-bg); color: var(--danger); }
+.preset-add { display: flex; gap: 8px; }
+.preset-add-btn {
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-ink);
+  cursor: pointer;
+}
+.preset-add-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Stepper */
 .stepper-wrap {

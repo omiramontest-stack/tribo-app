@@ -1064,7 +1064,7 @@ startScanner()
               :action="giftcardAction"
               :currency="giftcard.rules.currency"
               :balance="giftcard.data.currentBalance"
-              :initial-balance="giftcard.rules.initialBalance"
+              :rules="giftcard.rules"
               :expires-at="giftcard.data.expiresAt"
               :validity-days="giftcard.rules.expiresInDays"
               @submit="submitGiftcard"
