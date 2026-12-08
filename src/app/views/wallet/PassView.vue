@@ -14,7 +14,7 @@ import WalletQR from '@/app/components/Wallet/WalletQR.vue'
 import TierProgressBadge from '@/app/components/Wallet/TierProgressBadge.vue'
 import PassBackSection from '@/app/components/Wallet/PassBackSection.vue'
 import { usePassStore } from '@/app/stores/pass/PassStore'
-import { ApiError, apiClient } from '@/infrastructure/http/ApiClient'
+import { ApiError, apiClient, ORGANIZATION_ARCHIVED } from '@/infrastructure/http/ApiClient'
 import type { CashbackRules } from '@/domain/wallet/entities/WalletRules'
 import type { CashbackTransaction } from '@/domain/pass/repository/PassRepository'
 import { resolveTheme } from '@/application/wallet/utils/themeResolver'
@@ -49,6 +49,10 @@ function startCountdown(dlExpiresAt: string) {
 onUnmounted(() => { if (countdownTimer) clearInterval(countdownTimer) })
 
 const dl = computed(() => route.query.dl as string | undefined)
+
+/** El negocio del pase se archivó: al cliente se le explica, sin detalles técnicos. */
+const isOrganizationGone = computed(() =>
+  (error.value?.body as { error?: string } | undefined)?.error === ORGANIZATION_ARCHIVED)
 
 const isAndroid = /android/i.test(navigator.userAgent)
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
@@ -117,6 +121,12 @@ onMounted(async () => {
 <template>
   <WalletPublicLayout>
     <div v-if="loading" class="text-neutral-400 text-sm">Cargando wallet...</div>
+
+    <div v-else-if="isOrganizationGone" class="text-center text-neutral-400 w-full max-w-sm" role="status">
+      <p class="text-4xl mb-3">🏷️</p>
+      <p class="font-medium text-white">Este negocio ya no está activo</p>
+      <p class="text-sm mt-1">Su programa de lealtad está pausado por ahora. Si tienes dudas, contacta directamente al negocio.</p>
+    </div>
 
     <div v-else-if="error" class="text-center text-neutral-400 w-full max-w-sm">
       <p class="text-4xl mb-3">😕</p>

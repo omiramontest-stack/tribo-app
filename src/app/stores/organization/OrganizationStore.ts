@@ -7,7 +7,8 @@ import organizationTypes from '@/infrastructure/organization/di/types'
 import type { Organization } from '@/domain/organization/entities/Organization'
 import type { OrganizationMember } from '@/domain/organization/entities/OrganizationMember'
 import type { Invitation } from '@/domain/organization/entities/Invitation'
-import type { OnboardingDto, UpdateMemberRoleDto, RemoveMemberDto } from '@/domain/organization/repository/OrganizationRepository'
+import type { OnboardingDto, UpdateMemberRoleDto, RemoveMemberDto, ArchiveOrganizationDto } from '@/domain/organization/repository/OrganizationRepository'
+import type { ArchivedOrganization } from '@/domain/organization/entities/ArchivedOrganization'
 export type { OnboardingDto }
 import type { InviteMemberDto } from '@/application/organization/useCase/InviteMemberUseCase'
 import type { AcceptInvitationDto } from '@/application/organization/useCase/AcceptInvitationUseCase'
@@ -39,11 +40,16 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
   const updateOrganizationUseCase = container.get<UseCase<UpdateOrganizationUseCaseDto, Organization>>(organizationTypes.updateOrganizationUseCase)
   const updateMemberRoleUseCase = container.get<UseCase<UpdateMemberRoleDto, OrganizationMember>>(organizationTypes.updateMemberRoleUseCase)
   const removeMemberUseCase = container.get<UseCase<RemoveMemberDto, void>>(organizationTypes.removeMemberUseCase)
+  const archiveOrganizationUseCase = container.get<UseCase<ArchiveOrganizationDto, void>>(organizationTypes.archiveOrganizationUseCase)
+  const restoreOrganizationUseCase = container.get<UseCase<string, void>>(organizationTypes.restoreOrganizationUseCase)
+  const getArchivedOrganizationsUseCase = container.get<UseCase<void, ArchivedOrganization[]>>(organizationTypes.getArchivedOrganizationsUseCase)
 
   const state = reactive<{
     _organizations: Organization[]
     _activeOrgId: string | null
     _members: OrganizationMember[]
+    /** Negocios archivados de los que el usuario es dueño. */
+    _archived: ArchivedOrganization[]
     _initialized: boolean
     _loadingOrgs: boolean
     _currentOrgRole: string | null
@@ -54,6 +60,7 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
     _organizations: [],
     _activeOrgId: localStorage.getItem(ACTIVE_ORG_KEY),
     _members: [],
+    _archived: [],
     _initialized: false,
     _loadingOrgs: false,
     _currentOrgRole: _decodeRoleFromToken(),
@@ -61,6 +68,7 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
 
   const organizations = computed(() => state._organizations)
   const members = computed(() => state._members)
+  const archivedOrganizations = computed(() => state._archived)
   const initialized = computed(() => state._initialized)
   const loadingOrgs = computed(() => state._loadingOrgs)
   const hasOrganization = computed(() => state._initialized && state._organizations.length > 0)
@@ -171,6 +179,29 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
     state._members = state._members.filter((m) => m.id !== memberId)
   }
 
+  async function fetchArchivedOrganizations() {
+    state._archived = await getArchivedOrganizationsUseCase.run()
+  }
+
+  /**
+   * Archiva el negocio activo. Después el store queda vacío: el guard de rutas vuelve a
+   * cargar los negocios y elige otro (o manda al onboarding si era el único).
+   */
+  async function archiveActiveOrg(dto: Omit<ArchiveOrganizationDto, 'organizationId'>): Promise<void> {
+    const orgId = activeOrgId.value
+    if (!orgId) throw new Error('No active organization')
+    await archiveOrganizationUseCase.run({ organizationId: orgId, ...dto })
+    reset()
+  }
+
+  /** Restaura un negocio archivado; vuelve a la lista de negocios del usuario. */
+  async function restoreOrganization(organizationId: string): Promise<Organization | null> {
+    await restoreOrganizationUseCase.run(organizationId)
+    state._archived = state._archived.filter((o) => o.id !== organizationId)
+    await fetchMyOrganizations()
+    return state._organizations.find((o) => o.id === organizationId) ?? null
+  }
+
   function clearMembers() {
     state._members = []
   }
@@ -179,6 +210,7 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
     state._organizations = []
     state._activeOrgId = null
     state._members = []
+    state._archived = []
     state._initialized = false
     state._currentOrgRole = null
     if (!state._lockedOrgId) localStorage.removeItem(ACTIVE_ORG_KEY)
@@ -188,6 +220,7 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
   return {
     organizations,
     members,
+    archivedOrganizations,
     currentOrg,
     activeOrg,
     activeOrgId,
@@ -208,6 +241,9 @@ export const useOrganizationStore = defineStore('OrganizationStore', () => {
     updateOrg,
     updateMemberRole,
     removeMember,
+    fetchArchivedOrganizations,
+    archiveActiveOrg,
+    restoreOrganization,
     clearMembers,
     reset,
   }

@@ -10,6 +10,7 @@ import router from './router'
 import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
 import { apiClient } from '@/infrastructure/http/ApiClient'
+import { useToast } from '@/app/composables/useToast'
 import { vWrite } from '@/app/directives/vWrite'
 
 const pinia = createPinia()
@@ -48,6 +49,13 @@ if (_googleCode) {
 // navigate back through the auth guard, which will re-call switch-org.
 apiClient.onNoOrgContext = () => {
   useOrganizationStore().reset()
+  router.push({ name: 'Dashboard' })
+}
+
+// El guard de rutas vuelve a cargar los negocios y entra al siguiente (u onboarding).
+apiClient.onOrganizationArchived = () => {
+  useOrganizationStore().reset()
+  useToast().show('Este negocio fue archivado. Te cambiamos a otro.', 'error')
   router.push({ name: 'Dashboard' })
 }
 

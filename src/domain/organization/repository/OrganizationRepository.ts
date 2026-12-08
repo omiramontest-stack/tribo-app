@@ -1,6 +1,7 @@
 import type { Organization } from '@/domain/organization/entities/Organization'
 import type { OrganizationMember, MemberRole } from '@/domain/organization/entities/OrganizationMember'
 import type { Invitation } from '@/domain/organization/entities/Invitation'
+import type { ArchivedOrganization } from '@/domain/organization/entities/ArchivedOrganization'
 
 export interface OnboardingDto {
   organizationName: string
@@ -29,6 +30,13 @@ export interface RemoveMemberDto {
   memberId: string
 }
 
+export interface ArchiveOrganizationDto {
+  organizationId: string
+  /** Nombre del negocio escrito para confirmar. */
+  confirmationName: string
+  reason?: string | null
+}
+
 export interface OrganizationRepository {
   getMyOrganizations(): Promise<Organization[]>
   createOrganization(dto: OnboardingDto): Promise<Organization>
@@ -41,4 +49,7 @@ export interface OrganizationRepository {
   updateOrganization(organizationId: string, dto: UpdateOrganizationDto): Promise<Organization>
   updateMemberRole(dto: UpdateMemberRoleDto): Promise<OrganizationMember>
   removeMember(dto: RemoveMemberDto): Promise<void>
+  archiveOrganization(dto: ArchiveOrganizationDto): Promise<void>
+  restoreOrganization(organizationId: string): Promise<void>
+  getArchivedOrganizations(): Promise<ArchivedOrganization[]>
 }
