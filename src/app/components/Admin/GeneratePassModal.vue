@@ -3,8 +3,11 @@ import { reactive, ref, computed } from 'vue'
 import { usePassStore } from '@/app/stores/pass/PassStore'
 import { ApiError } from '@/infrastructure/http/ApiClient'
 import type { Pass } from '@/domain/pass/entities/Pass'
+import type { GiftcardRules, WalletRules } from '@/domain/wallet/entities/WalletRules'
+import { giftcardAmountIssue } from '@/domain/pass/giftcard'
+import GiftcardIssueAmount from '@/app/components/Admin/GiftcardIssueAmount.vue'
 
-const props = defineProps<{ walletId: string; walletType: string; modelValue: boolean }>()
+const props = defineProps<{ walletId: string; walletType: string; walletRules?: WalletRules | null; modelValue: boolean }>()
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   generated: [pass: Pass]
@@ -18,6 +21,19 @@ const photoUploading = ref(false)
 const photoPreview = ref<string | null>(null)
 
 const isMembership = computed(() => props.walletType === 'membership')
+/** Reglas de la gift card: el monto de cada tarjeta se elige al emitirla. */
+const giftcardRules = computed(() => (props.walletRules?.type === 'giftcard' ? props.walletRules as GiftcardRules : null))
+const giftcardBalance = ref<number | null>(null)
+
+const API_ERROR_MESSAGES: Record<string, string> = {
+  INITIAL_BALANCE_REQUIRED: 'Indica el saldo inicial de la gift card',
+}
+
+function apiErrorCode(err: unknown): string | null {
+  if (!(err instanceof ApiError) || typeof err.body !== 'object' || err.body === null) return null
+  const code = (err.body as { error?: unknown }).error
+  return typeof code === 'string' ? code : null
+}
 
 const dialCodes = [
   { flag: '🇲🇽', code: 'MX', dial: '+52' },
@@ -45,6 +61,7 @@ function close() {
   form.dialCode = dialCodes[0]
   error.value = ''
   photoPreview.value = null
+  giftcardBalance.value = null
   emit('update:modelValue', false)
 }
 
@@ -92,6 +109,10 @@ async function handleGenerate() {
     error.value = 'La foto del cliente es requerida para membresías'
     return
   }
+  if (giftcardRules.value && giftcardAmountIssue('add_giftcard', giftcardBalance.value, 0)) {
+    error.value = 'Indica un saldo inicial válido para la gift card'
+    return
+  }
   try {
     loading.value = true
     error.value = ''
@@ -105,12 +126,14 @@ async function handleGenerate() {
       email: form.email.trim() || undefined,
       phone: fullPhone,
       photoUrl: form.photoUrl || undefined,
+      initialBalance: giftcardRules.value ? giftcardBalance.value ?? undefined : undefined,
     })
     emit('generated', pass)
     close()
   } catch (err) {
     if (err instanceof ApiError && err.status === 403) { close(); return }
-    error.value = 'Error al generar el pase'
+    const code = apiErrorCode(err)
+    error.value = (code && API_ERROR_MESSAGES[code]) ?? 'Error al generar el pase'
   } finally {
     loading.value = false
   }
@@ -142,6 +165,14 @@ async function handleGenerate() {
 
         <!-- Body -->
         <div style="padding: 20px; display: flex; flex-direction: column; gap: 14px;">
+
+          <!-- Saldo inicial — gift card -->
+          <GiftcardIssueAmount
+            v-if="giftcardRules"
+            v-model="giftcardBalance"
+            :rules="giftcardRules"
+            @submit="handleGenerate"
+          />
 
           <!-- Photo upload — membership only -->
           <div v-if="isMembership">

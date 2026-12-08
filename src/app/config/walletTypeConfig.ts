@@ -1,6 +1,10 @@
 import type { WalletType } from '@/domain/wallet/entities/Wallet'
 import type { WalletRules, BundleRules, GiftcardRules } from '@/domain/wallet/entities/WalletRules'
 import type { PassData } from '@/domain/pass/entities/PassData'
+import { GIFTCARD_SAMPLE_BALANCE } from '@/domain/pass/giftcard'
+
+/** Parte del saldo que la vista previa muestra como disponible. */
+const GIFTCARD_PREVIEW_REMAINING_RATIO = 0.6
 
 export interface WalletTypeEntry {
   value: WalletType
@@ -90,7 +94,8 @@ export const walletTypeConfig: WalletTypeEntry[] = [
     defaultRules: () => ({ type: 'giftcard', initialBalance: 500, currency: 'MXN', expiresInDays: null }),
     previewData: (rules) => {
       const r = rules as GiftcardRules
-      return { type: 'giftcard', initialBalance: r.initialBalance, currentBalance: r.initialBalance * 0.6 }
+      const sample = r.initialBalance ?? GIFTCARD_SAMPLE_BALANCE
+      return { type: 'giftcard', initialBalance: sample, currentBalance: sample * GIFTCARD_PREVIEW_REMAINING_RATIO }
     },
   },
   {

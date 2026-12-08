@@ -7,12 +7,15 @@ import type { StampsRules, PointsRules, MembershipRules, CashbackRules, BundleRu
 import type { CashbackTransaction } from '@/domain/pass/repository/PassRepository'
 import { PassErrorCodes } from '@/application/pass/error/enum/PassErrorCodes'
 import { walletTypeConfig } from '@/app/config/walletTypeConfig'
-import { extendsOnVisit, isPassExpired, passExpiresAt } from '@/domain/pass/passExpiry'
+import { extendsOnVisit, isPassExpired, passExpiresAt, renewsOnReload } from '@/domain/pass/passExpiry'
+import { giftcardAmountIssue, type GiftcardAction } from '@/domain/pass/giftcard'
+import { formatMoney } from '@/application/analytics/analyticsFormat'
 import { MAX_MONEY_AMOUNT, walletSettingsOf } from '@/domain/wallet/entities/WalletSettings'
 import type { UpdatePassDataResult } from '@/application/pass/useCase/UpdatePassDataUseCase'
 import { maxStampsForScan } from '@/domain/pass/stampsPerScan'
 import { useScannerCamera } from '@/app/composables/useScannerCamera'
 import StampScanPicker from '@/app/components/Scan/StampScanPicker.vue'
+import GiftcardAmountPicker from '@/app/components/Scan/GiftcardAmountPicker.vue'
 
 type ScanStep = 'scanning' | 'confirm' | 'success' | 'error'
 
@@ -87,14 +90,20 @@ const expiredNotice = computed(() => {
   return {
     since: fmtDate(passExpiresAt(pass.data)!),
     renewsOnVisit: extendsOnVisit(pass.data.type),
+    renewsOnReload: renewsOnReload(pass.data.type),
   }
 })
 
 /** Tras registrar la visita: la API indica si reactivó un pase caducado. */
-const expiryRenewal = ref<{ until: string; previous: string } | null>(null)
+const expiryRenewal = ref<{ until: string; previous: string; wasExpired: boolean } | null>(null)
 function noteExpiry(result: UpdatePassDataResult) {
-  expiryRenewal.value = result.expiryExtended
-    ? { until: fmtDate(result.expiryExtended.expiresAt), previous: fmtDate(result.expiryExtended.previousExpiresAt) }
+  const extended = result.expiryExtended
+  expiryRenewal.value = extended
+    ? {
+        until: fmtDate(extended.expiresAt),
+        previous: fmtDate(extended.previousExpiresAt),
+        wasExpired: new Date(extended.previousExpiresAt).getTime() <= Date.now(),
+      }
     : null
 }
 // Cooldown tras un 429 en POST /passes/scan/:token
@@ -112,9 +121,19 @@ const loadingTx = ref(false)
 
 // Giftcard modal
 const showGiftcardModal = ref(false)
-const giftcardAction = ref<'add_giftcard' | 'subtract_giftcard'>('add_giftcard')
-const giftcardAmount = ref('')
+const giftcardAction = ref<GiftcardAction>('add_giftcard')
+const giftcardAmount = ref<number | null>(null)
 const giftcardModalError = ref('')
+
+/** Saldo, reglas y vigencia de la gift card escaneada (null si el pase es de otro tipo). */
+const giftcard = computed(() => {
+  const result = passResult.value
+  if (!result || result.pass.data.type !== 'giftcard') return null
+  const rules = result.wallet.rules as GiftcardRules
+  return { data: result.pass.data, rules, money: (value: number) => formatMoney(value, rules.currency) }
+})
+const giftcardCanSubmit = computed(() =>
+  !!giftcard.value && !giftcardAmountIssue(giftcardAction.value, giftcardAmount.value, giftcard.value.data.currentBalance))
 
 // Renew / claim modal (stamps, points, bundle completed)
 const showRenewModal = ref(false)
@@ -212,27 +231,31 @@ async function useBundle() {
   }
 }
 
-function openGiftcardModal(action: 'add_giftcard' | 'subtract_giftcard') {
+function openGiftcardModal(action: GiftcardAction) {
   giftcardAction.value = action
-  giftcardAmount.value = ''
+  giftcardAmount.value = null
   giftcardModalError.value = ''
   showGiftcardModal.value = true
 }
 
+function closeGiftcardModal() {
+  if (!loading.value) showGiftcardModal.value = false
+}
+
 async function submitGiftcard() {
-  const amount = parseFloat(giftcardAmount.value)
-  if (!amount || amount <= 0) { giftcardModalError.value = 'Ingresa un monto válido'; return }
-  const rules = passResult.value?.wallet.rules as GiftcardRules
+  const amount = giftcardAmount.value
+  if (!giftcard.value || !scannedToken.value || amount === null || !giftcardCanSubmit.value || loading.value) return
+  const { money } = giftcard.value
   loading.value = true
   giftcardModalError.value = ''
   try {
-    const result = await passStore.updatePassData({ token: scannedToken.value!, action: giftcardAction.value, amount })
+    const result = await passStore.updatePassData({ token: scannedToken.value, action: giftcardAction.value, amount })
     passResult.value = result
     noteExpiry(result)
     showGiftcardModal.value = false
     successMsg.value = giftcardAction.value === 'add_giftcard'
-      ? `¡${rules.currency} ${amount.toFixed(2)} agregados!`
-      : `¡${rules.currency} ${amount.toFixed(2)} canjeados!`
+      ? `¡Recarga de ${money(amount)} lista!`
+      : `¡${money(amount)} canjeados!`
     step.value = 'success'
   } catch (e) {
     giftcardModalError.value = resolvePassError(e, 'Ocurrió un error, intenta de nuevo.')
@@ -536,9 +559,9 @@ startScanner()
         <div>
           <p class="expiry-alert-title">Pase caducado desde el {{ expiredNotice.since }}</p>
           <p class="expiry-alert-text">
-            {{ expiredNotice.renewsOnVisit
-              ? 'Puedes registrar la visita normalmente: al hacerlo, su vigencia se renovará automáticamente.'
-              : 'La vigencia de este pase terminó. Revisa con el cliente antes de continuar.' }}
+            <template v-if="expiredNotice.renewsOnVisit">Puedes registrar la visita normalmente: al hacerlo, su vigencia se renovará automáticamente.</template>
+            <template v-else-if="expiredNotice.renewsOnReload">Al recargar saldo su vigencia se renueva. Revisa con el cliente antes de canjear.</template>
+            <template v-else>La vigencia de este pase terminó. Revisa con el cliente antes de continuar.</template>
           </p>
         </div>
       </div>
@@ -661,11 +684,14 @@ startScanner()
           </template>
 
           <!-- Giftcard -->
-          <template v-else-if="passResult.pass.data.type === 'giftcard'">
+          <template v-else-if="giftcard">
             <div class="pass-progress-row">
-              <span class="pass-data-value">{{ (passResult.wallet.rules as GiftcardRules).currency }} {{ passResult.pass.data.currentBalance.toFixed(2) }}</span>
+              <span class="pass-data-value">{{ giftcard.money(giftcard.data.currentBalance) }}</span>
               <span class="pass-data-label">disponibles</span>
             </div>
+            <p v-if="giftcard.data.currentBalance <= 0" class="pass-data-sub">
+              Sin saldo · recárgala para que el cliente la vuelva a usar
+            </p>
           </template>
 
           <!-- Coupon -->
@@ -831,7 +857,7 @@ startScanner()
         </template>
 
         <!-- Giftcard -->
-        <template v-else-if="passResult.pass.data.type === 'giftcard'">
+        <template v-else-if="giftcard">
           <button class="btn-action-primary" :disabled="loading" @click="openGiftcardModal('add_giftcard')">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
               <path d="M12 5v14M5 12h14"/>
@@ -840,7 +866,7 @@ startScanner()
           </button>
           <button
             class="btn-action-secondary"
-            :disabled="loading || passResult.pass.data.currentBalance <= 0"
+            :disabled="loading || giftcard.data.currentBalance <= 0"
             @click="openGiftcardModal('subtract_giftcard')"
           >
             Canjear saldo
@@ -921,7 +947,9 @@ startScanner()
         </svg>
         <div>
           <p class="expiry-renewed-title">Vigencia renovada hasta el {{ expiryRenewal.until }}</p>
-          <p class="expiry-renewed-text">El pase estaba caducado desde el {{ expiryRenewal.previous }}.</p>
+          <p class="expiry-renewed-text">
+            {{ expiryRenewal.wasExpired ? 'El pase estaba caducado desde el' : 'Antes vencía el' }} {{ expiryRenewal.previous }}.
+          </p>
         </div>
       </div>
 
@@ -951,8 +979,8 @@ startScanner()
             {{ passResult.pass.data.remainingUses }} / {{ (passResult.wallet.rules as BundleRules).totalUses }} {{ (passResult.wallet.rules as BundleRules).label }} restantes
           </p>
         </template>
-        <template v-else-if="passResult.pass.data.type === 'giftcard'">
-          <p class="result-state-val">{{ (passResult.wallet.rules as GiftcardRules).currency }} {{ passResult.pass.data.currentBalance.toFixed(2) }} de saldo</p>
+        <template v-else-if="giftcard">
+          <p class="result-state-val">{{ giftcard.money(giftcard.data.currentBalance) }} de saldo</p>
         </template>
         <template v-else-if="passResult.pass.data.type === 'coupon'">
           <p class="result-state-val">{{ passResult.pass.data.used ? 'Cupón canjeado' : 'Cupón válido' }}</p>
@@ -1018,33 +1046,38 @@ startScanner()
     <!-- ── Giftcard Modal ───────────────────────────────────── -->
     <Teleport to="body">
       <Transition name="modal">
-        <div v-if="showGiftcardModal" class="modal-backdrop" @click.self="showGiftcardModal = false">
-          <div class="modal-card">
+        <div
+          v-if="showGiftcardModal && giftcard"
+          class="modal-backdrop"
+          @click.self="closeGiftcardModal"
+          @keydown.esc="closeGiftcardModal"
+        >
+          <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="giftcard-modal-title">
             <div class="modal-header">
-              <p class="modal-title">{{ giftcardAction === 'add_giftcard' ? 'Recargar saldo' : 'Canjear saldo' }}</p>
-              <p class="modal-sub">
-                {{ giftcardAction === 'subtract_giftcard'
-                  ? `Máx. ${(passResult?.wallet.rules as GiftcardRules)?.currency} ${(passResult?.pass.data as any)?.currentBalance?.toFixed(2)}`
-                  : 'Ingresa el monto a recargar' }}
+              <p id="giftcard-modal-title" class="modal-title">
+                {{ giftcardAction === 'add_giftcard' ? 'Recargar saldo' : 'Canjear saldo' }}
               </p>
+              <p class="modal-sub">{{ passResult?.pass.customerName }}</p>
             </div>
-            <div class="modal-field">
-              <label class="field-label">Monto <span class="required">*</span></label>
-              <input
-                v-model="giftcardAmount"
-                type="number" min="0" step="0.01" placeholder="0.00"
-                class="field-input"
-              />
-            </div>
-            <p v-if="giftcardModalError" class="modal-error">{{ giftcardModalError }}</p>
+            <GiftcardAmountPicker
+              v-model="giftcardAmount"
+              :action="giftcardAction"
+              :currency="giftcard.rules.currency"
+              :balance="giftcard.data.currentBalance"
+              :rules="giftcard.rules"
+              :expires-at="giftcard.data.expiresAt"
+              :validity-days="giftcard.rules.expiresInDays"
+              @submit="submitGiftcard"
+            />
+            <p v-if="giftcardModalError" class="modal-error" role="alert">{{ giftcardModalError }}</p>
             <div class="modal-actions">
-              <button class="modal-btn-cancel" @click="showGiftcardModal = false">Cancelar</button>
+              <button class="modal-btn-cancel" :disabled="loading" @click="closeGiftcardModal">Cancelar</button>
               <button
                 class="modal-btn-confirm"
-                :disabled="loading"
+                :disabled="loading || !giftcardCanSubmit"
                 v-write @click="submitGiftcard"
               >
-                {{ loading ? 'Procesando…' : 'Confirmar' }}
+                {{ loading ? 'Procesando…' : giftcardAction === 'add_giftcard' ? 'Recargar' : 'Canjear' }}
               </button>
             </div>
           </div>

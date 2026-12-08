@@ -1,4 +1,5 @@
 import { formatMoney } from '@/application/analytics/analyticsFormat'
+import { GIFTCARD_SAMPLE_BALANCE } from '@/domain/pass/giftcard'
 import type {
   WalletRules, StampsRules, PointsRules, CashbackRules, MembershipRules,
   BundleRules, GiftcardRules, CouponRules, DaypassRules,
@@ -110,7 +111,7 @@ const PREVIEW_BUILDERS: { [K in WalletRules['type']]: PreviewBuilder<Extract<Wal
   // Igual que el pase real: el saldo una sola vez; el encabezado solo con vencimiento.
   giftcard: (r: GiftcardRules, holder) => ({
     header: r.expiresInDays ? { label: 'VENCE', value: PREVIEW_SAMPLE.expiresAt } : null,
-    primary: { label: 'Saldo disponible', value: money(r.initialBalance, r.currency) },
+    primary: { label: 'Saldo disponible', value: money(r.initialBalance ?? GIFTCARD_SAMPLE_BALANCE, r.currency) },
     stamps: null,
     hasStrip: true,
     solidStrip: false,

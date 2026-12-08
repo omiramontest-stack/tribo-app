@@ -10,8 +10,9 @@ import type {
   StampsData, PointsData, CashbackData,
   DaypassData, MembershipData, BundleData, GiftcardData,
 } from '@/domain/pass/entities/PassData'
-import type { StampsRules, PointsRules, CashbackRules, BundleRules } from '@/domain/wallet/entities/WalletRules'
+import type { StampsRules, PointsRules, CashbackRules, BundleRules, GiftcardRules } from '@/domain/wallet/entities/WalletRules'
 import { isPassExpired } from '@/domain/pass/passExpiry'
+import { formatMoney } from '@/application/analytics/analyticsFormat'
 
 const props = defineProps<{
   passes: Pass[]
@@ -137,6 +138,12 @@ function getDeleteProgressMessage(pass: Pass): string | null {
     if (d.remainingUses === r.totalUses) return null
     return `Este pase tiene ${d.remainingUses} usos restantes de ${r.totalUses}.`
   }
+  if (data.type === 'giftcard') {
+    const d = data as GiftcardData
+    if (d.currentBalance <= 0) return null
+    const r = props.wallet.rules as GiftcardRules
+    return `Esta gift card tiene ${formatMoney(d.currentBalance, r.currency)} de saldo sin usar: el cliente lo perderá.`
+  }
   return null
 }
 
@@ -145,29 +152,43 @@ const deleteProgressMessage = computed(() =>
 )
 
 // ── Data derivation ────────────────────────────────────────────────────────
-function getProgress(pass: Pass): { value: number; max: number; text: string } | null {
+interface PassProgress {
+  value: number
+  max: number
+  text: string
+  /** Tarjeta completa con premio por entregar (solo sellos y puntos). */
+  rewardReady: boolean
+}
+
+function getProgress(pass: Pass): PassProgress | null {
   const { data } = pass
   if (data.type === 'stamps') {
     const d = data as StampsData
     const r = props.wallet.rules as StampsRules
-    return { value: d.currentStamps, max: r.totalStamps, text: `${d.currentStamps}/${r.totalStamps} sellos` }
+    return { value: d.currentStamps, max: r.totalStamps, text: `${d.currentStamps}/${r.totalStamps} sellos`, rewardReady: d.currentStamps >= r.totalStamps }
   }
   if (data.type === 'points') {
     const d = data as PointsData
     const r = props.wallet.rules as PointsRules
-    return { value: d.currentPoints, max: r.rewardThreshold, text: `${d.currentPoints}/${r.rewardThreshold} ${r.pointsLabel}` }
+    return { value: d.currentPoints, max: r.rewardThreshold, text: `${d.currentPoints}/${r.rewardThreshold} ${r.pointsLabel}`, rewardReady: d.currentPoints >= r.rewardThreshold }
   }
   if (data.type === 'cashback') {
     const d = data as CashbackData
     const r = props.wallet.rules as CashbackRules
-    return { value: d.balance, max: d.balance, text: `${r.currency} ${d.balance.toFixed(2)}` }
+    return { value: d.balance, max: d.balance, text: `${r.currency} ${d.balance.toFixed(2)}`, rewardReady: false }
   }
   if (data.type === 'bundle') {
     const d = data as BundleData
     const r = props.wallet.rules as BundleRules
     const used = r.totalUses - d.remainingUses
     const text = d.remainingUses === 0 ? 'Sin usos restantes' : `${d.remainingUses} usos restantes`
-    return { value: used, max: r.totalUses, text }
+    return { value: used, max: r.totalUses, text, rewardReady: false }
+  }
+  if (data.type === 'giftcard') {
+    const d = data as GiftcardData
+    const r = props.wallet.rules as GiftcardRules
+    const text = d.currentBalance > 0 ? `${formatMoney(d.currentBalance, r.currency)} de saldo` : 'Sin saldo'
+    return { value: d.currentBalance, max: Math.max(d.initialBalance, d.currentBalance), text, rewardReady: false }
   }
   return null
 }
@@ -301,7 +322,7 @@ const rows = computed(() => props.passes.map(pass => ({
           <div class="pc-progress-header">
             <span class="pc-progress-text">{{ row.progress.text }}</span>
             <span
-              v-if="row.progress.value >= row.progress.max && wallet.type !== 'bundle'"
+              v-if="row.progress.rewardReady"
               class="pc-reward"
             >🎉 Recompensa lista</span>
           </div>
@@ -463,7 +484,7 @@ const rows = computed(() => props.passes.map(pass => ({
                     }"
                   />
                 </div>
-                <p v-if="row.progress.value >= row.progress.max && wallet.type !== 'bundle'" class="tbl-reward">🎉 Recompensa lista</p>
+                <p v-if="row.progress.rewardReady" class="tbl-reward">🎉 Recompensa lista</p>
                 <p v-else-if="row.expiry" class="tbl-expiry" :class="{ 'tbl-expiry--warn': row.expired || row.expiry === 'Vence hoy' }">
                   {{ row.expiry }}
                 </p>

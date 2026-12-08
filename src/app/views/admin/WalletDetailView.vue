@@ -519,6 +519,7 @@ function formatDate(iso: string): string {
       v-model="showModal"
       :wallet-id="id"
       :wallet-type="walletStore.currentWallet?.type ?? ''"
+      :wallet-rules="walletStore.currentWallet?.rules"
       @generated="onPassGenerated"
     />
 

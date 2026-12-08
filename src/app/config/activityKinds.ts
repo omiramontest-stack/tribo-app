@@ -38,6 +38,7 @@ export const ACTIVITY_KIND_STYLES: Record<ActivityEventType, ActivityKindStyle> 
   stamp_added:        { ...PALETTE.green,  icon: ICON.stamp },
   points_added:       { ...PALETTE.green,  icon: ICON.plus },
   cashback_added:     { ...PALETTE.teal,   icon: ICON.money },
+  giftcard_issued:    { ...PALETTE.teal,   icon: ICON.money },
   giftcard_credited:  { ...PALETTE.teal,   icon: ICON.money },
   stamp_redeemed:     { ...PALETTE.amber,  icon: ICON.gift },
   points_redeemed:    { ...PALETTE.amber,  icon: ICON.gift },
@@ -63,7 +64,7 @@ export interface ActivityFilterGroup {
 export const ACTIVITY_FILTER_GROUPS: readonly ActivityFilterGroup[] = [
   { id: 'visits',  label: 'Visitas',          types: ['stamp_added', 'points_added', 'bundle_used', 'daypass_scanned'] },
   { id: 'rewards', label: 'Premios y canjes', types: ['stamp_redeemed', 'points_redeemed', 'coupon_redeemed', 'cashback_redeemed', 'giftcard_redeemed'] },
-  { id: 'balance', label: 'Saldo',            types: ['cashback_added', 'giftcard_credited'] },
+  { id: 'balance', label: 'Saldo',            types: ['cashback_added', 'giftcard_issued', 'giftcard_credited'] },
   { id: 'passes',  label: 'Pases',            types: ['pass_created', 'pass_deleted', 'membership_renewed', 'wallet_upgraded'] },
   { id: 'links',   label: 'Envíos',           types: ['link_sent'] },
 ]
@@ -88,6 +89,7 @@ export const ACTIVITY_TYPE_LABELS: Record<ActivityEventType, string> = {
   membership_renewed: 'Membresías renovadas',
   daypass_scanned: 'Day Pass validados',
   bundle_used: 'Usos de paquete',
+  giftcard_issued: 'Gift cards emitidas',
   giftcard_credited: 'Cargas a gift card',
   giftcard_redeemed: 'Consumos de gift card',
   coupon_redeemed: 'Cupones canjeados',
