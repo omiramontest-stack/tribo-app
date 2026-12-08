@@ -11,7 +11,9 @@ const route = useRoute()
 const authStore = useAuthStore()
 
 type Tab = 'login' | 'register'
-const tab = ref<Tab>('login')
+/** La landing enlaza a `/login?tab=register` para abrir directo "Crear cuenta". */
+const TAB_QUERY_PARAM = 'tab'
+const tab = ref<Tab>(route.query[TAB_QUERY_PARAM] === 'register' ? 'register' : 'login')
 const loading = ref(false)
 const error = ref(route.query.error === 'google_auth_failed' ? 'El enlace de Google expiró o ya fue usado. Intenta de nuevo.' : '')
 
