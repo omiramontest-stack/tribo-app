@@ -3,6 +3,8 @@ import { computed, nextTick, ref, watch } from 'vue'
 import WalletQR from '@/app/components/Wallet/WalletQR.vue'
 import { usePassDownloadLink } from '@/app/composables/usePassDownloadLink'
 import { useToast } from '@/app/composables/useToast'
+import { useSound } from '@/app/composables/useSound'
+import passAddedSound from '@/assets/sounds/pass-added.mp3'
 import { formatCountdown } from '@/application/pass/utils/downloadLinkCountdown'
 import type { Pass } from '@/domain/pass/entities/Pass'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
@@ -20,6 +22,12 @@ const {
   phase, link, secondsLeft, progress, isExpiringSoon, errorMessage,
   generate, regenerate, reset,
 } = usePassDownloadLink()
+
+// Aviso sonoro cuando el cliente agrega el pase (acompaña a la palomita).
+const passAdded = useSound(passAddedSound)
+watch(phase, (current, previous) => {
+  if (current === 'downloaded' && previous !== 'downloaded') passAdded.play()
+})
 
 /** Tamaño del QR en pantalla: grande para escanearlo a ~30 cm desde el mostrador. */
 const QR_SIZE_PX = 232
