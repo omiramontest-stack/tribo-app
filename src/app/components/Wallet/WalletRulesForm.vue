@@ -460,7 +460,7 @@ function onImageDrop(e: DragEvent, rules: DaypassRules) {
           @click="(rules as GiftcardRules).expiresInDays = ((rules as GiftcardRules).expiresInDays ?? 0) + 1"
         >+</button>
       </div>
-      <p class="field-hint">La gift card vence a los N días.</p>
+      <p class="field-hint">Vence N días después de emitirse; cada recarga reinicia la cuenta.</p>
     </div>
   </template>
 

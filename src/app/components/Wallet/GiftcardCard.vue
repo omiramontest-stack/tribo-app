@@ -1,16 +1,30 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { Pass } from '@/domain/pass/entities/Pass'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
 import type { GiftcardData } from '@/domain/pass/entities/PassData'
 import type { GiftcardRules } from '@/domain/wallet/entities/WalletRules'
 import { usePassTheme } from '@/app/composables/usePassTheme'
+import { formatMoney } from '@/application/analytics/analyticsFormat'
+import { giftcardBalanceRatio } from '@/domain/pass/giftcard'
+import { isPassExpired } from '@/domain/pass/passExpiry'
 
 const props = defineProps<{ pass: Pass; wallet: Wallet }>()
 
+const PERCENT = 100
+
 const { bgStyle, logoUrl } = usePassTheme(props.wallet)
-const rules = props.wallet.rules as GiftcardRules
-const data = props.pass.data as GiftcardData
-const progress = data.initialBalance > 0 ? (data.currentBalance / data.initialBalance) * 100 : 0
+const rules = computed(() => props.wallet.rules as GiftcardRules)
+const data = computed(() => props.pass.data as GiftcardData)
+
+const money = (value: number) => formatMoney(value, rules.value.currency)
+const progress = computed(() => giftcardBalanceRatio(data.value) * PERCENT)
+const isEmpty = computed(() => data.value.currentBalance <= 0)
+const isExpired = computed(() => isPassExpired(data.value))
+const expiresOn = computed(() =>
+  data.value.expiresAt
+    ? new Date(data.value.expiresAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
+    : null)
 </script>
 
 <template>
@@ -28,29 +42,37 @@ const progress = data.initialBalance > 0 ? (data.currentBalance / data.initialBa
     </div>
 
     <!-- Balance -->
-    <div class="mx-5 my-3 bg-white/10 rounded-xl p-4">
-      <p class="text-white/70 text-xs uppercase tracking-widest text-center">Saldo disponible</p>
-      <p class="text-white font-bold text-4xl mt-1 text-center">
-        {{ rules.currency }} {{ data.currentBalance.toFixed(2) }}
-      </p>
+    <div class="mx-5 my-3 bg-white/10 rounded-xl p-4 text-center">
+      <p class="text-white/70 text-xs uppercase tracking-widest">Saldo disponible</p>
+      <p class="text-white font-bold text-4xl mt-1 tabular-nums">{{ money(data.currentBalance) }}</p>
 
-      <!-- Progress bar -->
-      <div class="mt-3 bg-white/20 rounded-full h-1.5 overflow-hidden">
-        <div
-          class="h-full bg-white rounded-full transition-all"
-          :style="{ width: `${progress}%` }"
-        />
+      <div
+        class="mt-3 bg-white/20 rounded-full h-1.5 overflow-hidden"
+        role="progressbar"
+        :aria-valuenow="Math.round(progress)"
+        aria-valuemin="0"
+        :aria-valuemax="PERCENT"
+        aria-label="Saldo restante"
+      >
+        <div class="h-full bg-white rounded-full transition-all" :style="{ width: `${progress}%` }" />
       </div>
-      <div class="mt-1.5 flex justify-between text-white/50 text-xs">
-        <span>{{ rules.currency }} 0</span>
-        <span>{{ rules.currency }} {{ data.initialBalance.toFixed(2) }}</span>
-      </div>
+
+      <p v-if="isEmpty" class="mt-3 text-white/80 text-xs">
+        Sin saldo por ahora. Pide una recarga en {{ wallet.businessName }} y sigue usándola.
+      </p>
+      <p v-else class="mt-2 text-white/50 text-xs">Valor de la tarjeta: {{ money(data.initialBalance) }}</p>
     </div>
 
     <!-- Footer -->
-    <div class="px-5 pb-5">
-      <p class="text-white/60 text-xs uppercase tracking-wide">Titular</p>
-      <p class="text-white font-semibold text-sm">{{ pass.firstName }} {{ pass.lastName }}</p>
+    <div class="px-5 pb-5 flex items-end justify-between gap-4">
+      <div>
+        <p class="text-white/60 text-xs uppercase tracking-wide">Titular</p>
+        <p class="text-white font-semibold text-sm">{{ pass.firstName }} {{ pass.lastName }}</p>
+      </div>
+      <div v-if="expiresOn" class="text-right">
+        <p class="text-white/60 text-xs uppercase tracking-wide">{{ isExpired ? 'Venció' : 'Vigente hasta' }}</p>
+        <p class="text-white font-semibold text-sm">{{ expiresOn }}</p>
+      </div>
     </div>
   </div>
 </template>
