@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import WalletPassPreview from '@/app/components/Wallet/WalletPassPreview.vue'
 import ImageUploadField from '@/app/components/Shared/ImageUploadField.vue'
 import { ONBOARDING_STAMP_ICON_IDS, useOnboardingWizard, WIZARD_STEPS, type WizardStep } from '@/app/composables/useOnboardingWizard'
@@ -11,6 +11,9 @@ import BrandPalettePicker from '@/app/components/Wallet/BrandPalettePicker.vue'
 import { getStampIcon } from '@/app/config/stampIcons'
 import { SOCIAL_NETWORKS } from '@/app/config/socialNetworks'
 import { ADD_CUSTOMER_TOUR, TOUR_QUERY_PARAM } from '@/app/config/tours'
+import { isAddBusinessQuery } from '@/app/config/onboardingMode'
+import { useBillingStore } from '@/app/stores/billing/BillingStore'
+import { newBusinessPlanNote } from '@/domain/billing/entities/SharedPlan'
 import { MAX_SOCIAL_HANDLE_LENGTH, normalizeSocialHandle, socialDisplayName } from '@/domain/wallet/socialProfiles'
 import { walletTypeConfig } from '@/app/config/walletTypeConfig'
 import {
@@ -23,14 +26,23 @@ import {
  * su programa de lealtad listo para usar.
  */
 const router = useRouter()
-const wizard = useOnboardingWizard()
+const billingStore = useBillingStore()
+/** Negocio adicional desde el selector: mismo asistente, dentro del plan compartido. */
+const addBusiness = isAddBusinessQuery(useRoute().query)
+const wizard = useOnboardingWizard({ addBusiness })
 const { open: openCreateWallet } = useWalletCreateModal()
 
-const STEP_LABELS: Record<typeof WIZARD_STEPS[number], { title: string; subtitle: string; short: string }> = {
+type StepLabel = { title: string; subtitle: string; short: string }
+
+const BASE_STEP_LABELS: Record<typeof WIZARD_STEPS[number], StepLabel> = {
   business: { title: 'Cuéntanos de tu negocio', subtitle: 'Así personalizamos tu programa de lealtad.', short: 'Tu negocio' },
   brand: { title: 'Dale tu estilo', subtitle: 'Tu logo y tus colores aparecen en la tarjeta de tus clientes.', short: 'Tu marca' },
   card: { title: 'Tu primera wallet', subtitle: 'Elige cómo premiar a tus clientes. Podrás cambiar todo después.', short: 'Tu wallet' },
 }
+
+const STEP_LABELS = computed<Record<typeof WIZARD_STEPS[number], StepLabel>>(() => addBusiness
+  ? { ...BASE_STEP_LABELS, business: { ...BASE_STEP_LABELS.business, title: 'Agrega un negocio', subtitle: newBusinessPlanNote(billingStore.sharedPlan) } }
+  : BASE_STEP_LABELS)
 
 /** Por qué elegir cada tipo, en una línea (el resto viene de la config de tipos). */
 const TYPE_PITCH: Record<FirstWalletType, string> = {
@@ -117,7 +129,11 @@ function changeCashback(delta: number) {
 const previewName = computed(() => wizard.form.organizationName.trim() || 'Tu negocio')
 const isLastStep = computed(() => wizard.step.value === 'card')
 
-onMounted(() => nameInput.value?.focus())
+onMounted(() => {
+  nameInput.value?.focus()
+  // El aviso del plan compartido necesita el estado de facturación (best-effort).
+  if (addBusiness && !billingStore.status) billingStore.fetchStatus().catch(() => { /* sin aviso */ })
+})
 
 // Al cambiar de paso, el foco va al título (lectores de pantalla y teclado).
 watch(wizard.step, async () => {
@@ -161,6 +177,9 @@ function isCurrent(step: WizardStep) {
           <circle cx="20" cy="10" r="3.5" fill="var(--amber)"/><circle cx="10" cy="28" r="3.5" fill="var(--amber)"/><circle cx="30" cy="28" r="3.5" fill="var(--amber)"/>
         </svg>
         <span>trib<span class="ob-logo-o">o</span></span>
+        <button v-if="addBusiness && wizard.step.value !== 'done'" type="button" class="ob-exit" @click="goToPanel()">
+          ← Volver al panel
+        </button>
       </div>
 
       <!-- Pantalla final -->
@@ -534,6 +553,8 @@ function isCurrent(step: WizardStep) {
 .ob-chip:hover { border-color: var(--primary-mid); }
 .ob-chip--on { border-color: var(--primary); background: var(--primary); color: #fff; }
 
+.ob-exit { margin-left: auto; padding: 6px 10px; border: none; border-radius: 8px; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+.ob-exit:hover { background: var(--bg-subtle); color: var(--text-ink); }
 .ob-custom-colors { display: flex; gap: 16px; margin-top: 12px; }
 .ob-color { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); cursor: pointer; }
 .ob-color input { width: 34px; height: 28px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-surface); cursor: pointer; }

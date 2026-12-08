@@ -3,6 +3,8 @@ import { useOrganizationStore } from '@/app/stores/organization/OrganizationStor
 import { useWalletStore } from '@/app/stores/wallet/WalletStore'
 import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import type { Organization } from '@/domain/organization/entities/Organization'
+import type { OnboardingDto } from '@/domain/organization/repository/OrganizationRepository'
+import { isSharedPlanLimitError } from '@/app/composables/useApiError'
 import { COUNTRIES, currencyForCountry } from '@/app/config/countries'
 import { findIndustry, INDUSTRIES } from '@/app/config/industries'
 import { DEFAULT_BRAND_PALETTE } from '@/app/config/brandPalettes'
@@ -22,11 +24,19 @@ const DEFAULT_STAMP_ICON = 'check'
 /** Íconos elegibles en el onboarding ("personalizado" pide subir un SVG: se hace desde el panel). */
 export const ONBOARDING_STAMP_ICON_IDS: readonly string[] = STAMP_ICONS.filter(i => i.category !== 'custom').map(i => i.id)
 
+export interface OnboardingWizardOptions {
+  /** Negocio adicional (desde el selector): entra al plan compartido en vez de crear un trial. */
+  addBusiness?: boolean
+}
+
+const CREATE_ERROR = 'No pudimos crear tu negocio. Revisa tu conexión e inténtalo de nuevo.'
+const LIMIT_ERROR = 'Tu plan ya está lleno. Sube de plan para agregar otro negocio.'
+
 /**
  * Asistente de bienvenida: negocio → marca → primera tarjeta (opcional) → listo.
  * La organización se crea al final, así el usuario puede ir y volver entre pasos.
  */
-export function useOnboardingWizard() {
+export function useOnboardingWizard({ addBusiness = false }: OnboardingWizardOptions = {}) {
   const orgStore = useOrganizationStore()
   const walletStore = useWalletStore()
   const authStore = useAuthStore()
@@ -120,6 +130,28 @@ export function useOnboardingWizard() {
     if (i > 0) step.value = WIZARD_STEPS[i - 1]
   }
 
+  function organizationDto(): OnboardingDto {
+    const phone = form.phone.trim()
+    return {
+      organizationName: form.organizationName.trim(),
+      industry: form.industry || undefined,
+      country: country.value.name,
+      phone: phone ? `${country.value.dial}${phone.replace(LEADING_ZEROS, '')}` : undefined,
+      logoUrl: form.logoUrl || undefined,
+    }
+  }
+
+  /**
+   * Primer negocio: alta con trial. Negocio adicional: entra al plan compartido y la
+   * sesión cambia a él de inmediato (también si no se crea wallet).
+   */
+  async function createOrganization(dto: OnboardingDto): Promise<Organization> {
+    if (!addBusiness) return orgStore.onboarding(dto)
+    const organization = await orgStore.createOrg(dto)
+    await authStore.switchOrg(organization)
+    return organization
+  }
+
   /** Crea la organización y, si el usuario quiso, su primera wallet. */
   async function finish() {
     if (submitting.value || !canContinue.value) return
@@ -127,16 +159,9 @@ export function useOnboardingWizard() {
     error.value = ''
     let organization: Organization
     try {
-      const phone = form.phone.trim()
-      organization = await orgStore.onboarding({
-        organizationName: form.organizationName.trim(),
-        industry: form.industry || undefined,
-        country: country.value.name,
-        phone: phone ? `${country.value.dial}${phone.replace(LEADING_ZEROS, '')}` : undefined,
-        logoUrl: form.logoUrl || undefined,
-      })
-    } catch {
-      error.value = 'No pudimos crear tu negocio. Revisa tu conexión e inténtalo de nuevo.'
+      organization = await createOrganization(organizationDto())
+    } catch (e) {
+      error.value = isSharedPlanLimitError(e) ? LIMIT_ERROR : CREATE_ERROR
       submitting.value = false
       return
     }
@@ -144,7 +169,7 @@ export function useOnboardingWizard() {
     if (form.createCard) {
       try {
         // La sesión debe llevar la organización nueva para poder crear la wallet en ella.
-        await authStore.switchOrg(organization)
+        if (!addBusiness) await authStore.switchOrg(organization)
         const wallet = await walletStore.createWallet(buildFirstWalletDto(walletInput.value))
         createdWalletId.value = wallet.id
       } catch {

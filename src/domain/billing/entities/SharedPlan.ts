@@ -37,3 +37,9 @@ export function canAddOrganization(plan: SharedPlan | null | undefined): boolean
 export function formatBusinessCount(count: number): string {
   return `${count} ${count === 1 ? 'negocio' : 'negocios'}`
 }
+
+/** Aviso al agregar un negocio: con plan compartido entra sin pago extra; si no, inicia un trial. */
+export function newBusinessPlanNote(plan: SharedPlan | null | undefined): string {
+  if (!plan) return 'Serás el owner y tendrás un trial de 14 días.'
+  return `Serás el owner. Se incluye en el plan de ${plan.payerName}, sin pago extra (${plan.used + 1} de ${formatBusinessCount(plan.maxOrganizations)}).`
+}

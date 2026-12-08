@@ -1,4 +1,5 @@
 import { ApiError } from '@/infrastructure/http/ApiClient'
+import { SHARED_PLAN_ERRORS } from '@/domain/billing/entities/SharedPlan'
 
 /**
  * Traduce un error de la API a un mensaje legible para el usuario.
@@ -25,4 +26,9 @@ export function parseApiError(e: unknown): string {
     }
   }
   return 'Error de conexión. Verifica tu red e intenta de nuevo.'
+}
+
+/** La API rechazó el alta de un negocio porque el plan compartido ya está lleno. */
+export function isSharedPlanLimitError(e: unknown): boolean {
+  return e instanceof ApiError && (e.body as { error?: string } | null)?.error === SHARED_PLAN_ERRORS.limitReached
 }
