@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
-  GRADIENT_PALETTES, SOLID_PALETTES, isPaletteSelected, isSolidColorPair,
+  FEATURED_PALETTES_COUNT, GRADIENT_PALETTES, SOLID_PALETTES, isPaletteSelected, isSolidColorPair,
   type BrandPalette, type BrandPaletteStyle,
 } from '@/app/config/brandPalettes'
 import type { HexColor } from '@/application/wallet/utils/colorContrast'
@@ -38,6 +38,30 @@ const visibleGroups = computed(() =>
 
 const isSolid = computed(() => isSolidColorPair(primary.value, accent.value))
 
+const isSelected = (palette: BrandPalette) => isPaletteSelected(palette, primary.value, accent.value)
+
+/**
+ * Grupos con "Ver más" abierto. Si el color actual es una paleta fuera de las destacadas
+ * (p. ej. al editar una wallet), su grupo empieza abierto para que se vea elegida.
+ */
+const expanded = ref(new Set<BrandPaletteStyle>(
+  GROUPS.filter(g => g.palettes.slice(FEATURED_PALETTES_COUNT).some(isSelected)).map(g => g.style),
+))
+
+function visiblePalettes(group: PaletteGroup): readonly BrandPalette[] {
+  return expanded.value.has(group.style) ? group.palettes : group.palettes.slice(0, FEATURED_PALETTES_COUNT)
+}
+
+function hiddenCount(group: PaletteGroup): number {
+  return Math.max(0, group.palettes.length - FEATURED_PALETTES_COUNT)
+}
+
+function toggleExpanded(style: BrandPaletteStyle) {
+  const next = new Set(expanded.value)
+  if (!next.delete(style)) next.add(style)
+  expanded.value = next
+}
+
 /** Último acento distinto del fondo, para volver al degradado al apagar "sólida". */
 const lastGradientAccent = ref<HexColor>(isSolid.value ? GRADIENT_PALETTES[0].accent : accent.value)
 watch(accent, (value) => {
@@ -71,13 +95,13 @@ function swatchBackground(palette: BrandPalette): string {
       <span class="bpp-group-label">{{ group.label }}</span>
       <div class="bpp-grid" role="radiogroup" :aria-label="`Paletas ${group.label.toLowerCase()}`">
         <button
-          v-for="p in group.palettes"
+          v-for="p in visiblePalettes(group)"
           :key="p.name"
           type="button"
           role="radio"
           class="bpp-palette"
-          :class="{ 'bpp-palette--on': isPaletteSelected(p, primary, accent) }"
-          :aria-checked="isPaletteSelected(p, primary, accent)"
+          :class="{ 'bpp-palette--on': isSelected(p) }"
+          :aria-checked="isSelected(p)"
           :title="p.name"
           @click="choose(p)"
         >
@@ -85,6 +109,15 @@ function swatchBackground(palette: BrandPalette): string {
           <span class="bpp-name">{{ p.name }}</span>
         </button>
       </div>
+      <button
+        v-if="hiddenCount(group)"
+        type="button"
+        class="bpp-more"
+        :aria-expanded="expanded.has(group.style)"
+        @click="toggleExpanded(group.style)"
+      >
+        {{ expanded.has(group.style) ? 'Ver menos' : `Ver más (${hiddenCount(group)})` }}
+      </button>
     </div>
 
     <p v-if="solidOnly" class="bpp-note">
@@ -121,6 +154,18 @@ function swatchBackground(palette: BrandPalette): string {
 .bpp-palette:hover { transform: translateY(-1px); }
 .bpp-palette--on { border-color: var(--primary-mid); box-shadow: 0 0 0 3px var(--primary-light); }
 .bpp-swatch { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08); }
+.bpp-more {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--primary-mid);
+  cursor: pointer;
+}
+.bpp-more:hover { text-decoration: underline; }
 .bpp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--text-medium); }
 
 .bpp-solid { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 13px; color: var(--text-medium); }

@@ -8,6 +8,8 @@ import { useWhatsAppStore } from '@/app/stores/whatsapp/WhatsAppStore'
 import { useToast } from '@/app/composables/useToast'
 import WhatsAppQR from '@/app/components/Admin/WhatsAppQR.vue'
 import SupportAccessPanel from '@/app/components/Admin/SupportAccessPanel.vue'
+import ArchiveOrganizationPanel from '@/app/components/Admin/ArchiveOrganizationPanel.vue'
+import ArchivedOrganizationsPanel from '@/app/components/Admin/ArchivedOrganizationsPanel.vue'
 import ImageUploadField from '@/app/components/Shared/ImageUploadField.vue'
 import type { MemberRole } from '@/domain/organization/entities/OrganizationMember'
 
@@ -564,6 +566,10 @@ function getInitials(email = ''): string {
             </div>
           </div>
         </section>
+
+        <ArchivedOrganizationsPanel />
+        <!-- Zona de peligro: solo el dueño (la API lo valida de nuevo). -->
+        <ArchiveOrganizationPanel v-if="isOwner && activeOrg" :organization="activeOrg" />
       </div>
 
       <!-- ═══════════════════════════════ MIEMBROS ═════════════════════════════ -->

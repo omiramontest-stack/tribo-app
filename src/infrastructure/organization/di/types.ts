@@ -11,4 +11,7 @@ export default {
   updateOrganizationUseCase: Symbol('UpdateOrganizationUseCase'),
   updateMemberRoleUseCase: Symbol('UpdateMemberRoleUseCase'),
   removeMemberUseCase: Symbol('RemoveMemberUseCase'),
+  archiveOrganizationUseCase: Symbol('ArchiveOrganizationUseCase'),
+  restoreOrganizationUseCase: Symbol('RestoreOrganizationUseCase'),
+  getArchivedOrganizationsUseCase: Symbol('GetArchivedOrganizationsUseCase'),
 }

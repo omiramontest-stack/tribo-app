@@ -8,6 +8,7 @@ import { useWalletCreateModal } from '@/app/composables/useWalletCreateModal'
 import { COUNTRIES } from '@/app/config/countries'
 import { INDUSTRIES } from '@/app/config/industries'
 import BrandPalettePicker from '@/app/components/Wallet/BrandPalettePicker.vue'
+import ArchivedOrganizationsPanel from '@/app/components/Admin/ArchivedOrganizationsPanel.vue'
 import { getStampIcon } from '@/app/config/stampIcons'
 import { SOCIAL_NETWORKS } from '@/app/config/socialNetworks'
 import { ADD_CUSTOMER_TOUR, TOUR_QUERY_PARAM } from '@/app/config/tours'
@@ -204,6 +205,9 @@ function isCurrent(step: WizardStep) {
 
       <!-- Pasos -->
       <form v-else class="ob-form" novalidate @submit.prevent="primaryAction">
+        <!-- Quien archivó su único negocio llega aquí: puede restaurarlo en vez de crear otro. -->
+        <ArchivedOrganizationsPanel v-if="isCurrent('business')" />
+
         <ol class="ob-steps" aria-label="Pasos">
           <li
             v-for="(s, i) in WIZARD_STEPS"
