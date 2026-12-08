@@ -84,6 +84,8 @@ export interface WalletRevenue extends RevenueTotals {
   walletName: string
   currency: string
   hasEstimate: boolean
+  /** Wallet eliminada que aún tiene ingresos o costos en el periodo. */
+  deleted?: boolean
 }
 
 export interface RevenueSection {

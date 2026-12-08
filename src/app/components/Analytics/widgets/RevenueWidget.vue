@@ -125,7 +125,10 @@ const tiles = computed(() => [
           </thead>
           <tbody>
             <tr v-for="w in data.byWallet" :key="w.walletId">
-              <td>{{ w.walletName }}</td>
+              <td>
+                {{ w.walletName }}
+                <span v-if="w.deleted" class="rw-tag" title="Se muestran sus ingresos de este periodo">Eliminada</span>
+              </td>
               <td>{{ formatMoney(w.recordedSales + w.giftcardsSold, w.currency) }}</td>
               <td>{{ w.estimatedSales === null ? '—' : formatMoney(w.estimatedSales, w.currency) }}</td>
               <td><strong>{{ formatMoney(w.totalRevenue, w.currency) }}</strong></td>
@@ -161,6 +164,16 @@ const tiles = computed(() => [
 .rw-line { display: grid; grid-template-columns: 170px auto 1fr; gap: 12px; align-items: baseline; font-size: 13.5px; color: var(--text-medium); }
 .rw-line strong { color: var(--text-ink); font-variant-numeric: tabular-nums; }
 .rw-muted { font-size: 12.5px; color: var(--text-faint); }
+.rw-tag {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  vertical-align: 1px;
+}
 .rw-pos { color: var(--success) !important; }
 .rw-neg { color: var(--danger) !important; }
 .rw-table-wrap { overflow-x: auto; }
