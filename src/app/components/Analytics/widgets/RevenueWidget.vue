@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import DeltaBadge from '@/app/components/Analytics/DeltaBadge.vue'
 import { formatMoney, formatNumber } from '@/application/analytics/analyticsFormat'
-import type { RevenueSection } from '@/domain/analytics/entities/AnalyticsSections'
+import type { RevenueSection, RevenueTotals } from '@/domain/analytics/entities/AnalyticsSections'
 
 /**
  * Ganancias del periodo: lo registrado (montos al escanear, cashback, gift cards), lo
@@ -21,6 +21,13 @@ const hasCosts = computed(() => props.data.setup.walletsWithRewardCost > 0 || c.
 const needsSetup = computed(() =>
   props.data.setup.walletsWithEstimate === 0 && props.data.setup.walletsAskingAmount === 0 && c.value.totalRevenue === 0)
 
+/** Dinero real registrado: compras con monto más saldo vendido en gift cards. */
+const recordedWithGiftcards = (t: Pick<RevenueTotals, 'recordedSales' | 'giftcardsSold'>) => t.recordedSales + t.giftcardsSold
+const recordedHint = computed(() => {
+  const purchases = `${formatNumber(c.value.recordedVisits)} ${c.value.recordedVisits === 1 ? 'compra' : 'compras'} con monto`
+  return c.value.giftcardsSold > 0 ? `${purchases} + ${money(c.value.giftcardsSold)} en gift cards` : purchases
+})
+
 const tiles = computed(() => [
   {
     id: 'total',
@@ -34,10 +41,10 @@ const tiles = computed(() => [
   {
     id: 'recorded',
     label: 'Ventas registradas',
-    value: money(c.value.recordedSales),
-    hint: `${formatNumber(c.value.recordedVisits)} ${c.value.recordedVisits === 1 ? 'compra' : 'compras'} con monto`,
-    current: c.value.recordedSales,
-    previous: props.data.previous.recordedSales,
+    value: money(recordedWithGiftcards(c.value)),
+    hint: recordedHint.value,
+    current: recordedWithGiftcards(c.value),
+    previous: recordedWithGiftcards(props.data.previous),
     emphasis: false,
   },
   {
