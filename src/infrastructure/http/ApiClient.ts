@@ -14,10 +14,15 @@ export type PlanGateCode = 'SUBSCRIPTION_REQUIRED' | 'PLAN_UPGRADE_REQUIRED' | '
 
 const PLAN_GATE_CODES = new Set<string>(['SUBSCRIPTION_REQUIRED', 'PLAN_UPGRADE_REQUIRED', 'WALLET_LIMIT_REACHED', 'PASS_LIMIT_REACHED'])
 
+/** El negocio del token se archivó (otro miembro u otra pestaña). */
+export const ORGANIZATION_ARCHIVED = 'ORGANIZATION_ARCHIVED'
+
 class ApiClient {
   private readonly baseUrl: string
   private _accessToken: string | null = null
   onNoOrgContext?: () => void
+  /** El negocio activo está archivado: hay que elegir otro. */
+  onOrganizationArchived?: () => void
   onPlanError?: (code: PlanGateCode, message: string) => void
   /** La sesión de soporte expiró o terminó (la API ya borró la cookie). */
   onSupportSessionExpired?: () => void
@@ -88,6 +93,10 @@ class ApiClient {
       const errorCode = (data as { error?: string })?.error ?? ''
       if (errorCode.includes('switch-org')) {
         this.onNoOrgContext?.()
+        throw new ApiError(403, data)
+      }
+      if (errorCode === ORGANIZATION_ARCHIVED) {
+        this.onOrganizationArchived?.()
         throw new ApiError(403, data)
       }
       if (errorCode.startsWith('SUPPORT_')) {

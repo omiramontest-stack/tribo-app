@@ -2,7 +2,8 @@ import { ContainerModule } from 'inversify'
 import type { interfaces } from 'inversify'
 
 import organizationTypes from '@/infrastructure/organization/di/types'
-import type { OrganizationRepository, OnboardingDto, UpdateMemberRoleDto, RemoveMemberDto } from '@/domain/organization/repository/OrganizationRepository'
+import type { OrganizationRepository, OnboardingDto, UpdateMemberRoleDto, RemoveMemberDto, ArchiveOrganizationDto } from '@/domain/organization/repository/OrganizationRepository'
+import type { ArchivedOrganization } from '@/domain/organization/entities/ArchivedOrganization'
 import type { Organization } from '@/domain/organization/entities/Organization'
 import type { OrganizationMember } from '@/domain/organization/entities/OrganizationMember'
 import type { Invitation } from '@/domain/organization/entities/Invitation'
@@ -24,6 +25,9 @@ import AcceptInvitationUseCase from '@/application/organization/useCase/AcceptIn
 import UpdateOrganizationUseCase from '@/application/organization/useCase/UpdateOrganizationUseCase'
 import UpdateMemberRoleUseCase from '@/application/organization/useCase/UpdateMemberRoleUseCase'
 import RemoveMemberUseCase from '@/application/organization/useCase/RemoveMemberUseCase'
+import ArchiveOrganizationUseCase from '@/application/organization/useCase/ArchiveOrganizationUseCase'
+import RestoreOrganizationUseCase from '@/application/organization/useCase/RestoreOrganizationUseCase'
+import GetArchivedOrganizationsUseCase from '@/application/organization/useCase/GetArchivedOrganizationsUseCase'
 
 export default new ContainerModule((bind: interfaces.Bind) => {
   bind<OrganizationRepository>(organizationTypes.organizationRepository).to(OrganizationHttpRepository)
@@ -38,4 +42,7 @@ export default new ContainerModule((bind: interfaces.Bind) => {
   bind<UseCase<UpdateOrganizationUseCaseDto, Organization>>(organizationTypes.updateOrganizationUseCase).to(UpdateOrganizationUseCase)
   bind<UseCase<UpdateMemberRoleDto, OrganizationMember>>(organizationTypes.updateMemberRoleUseCase).to(UpdateMemberRoleUseCase)
   bind<UseCase<RemoveMemberDto, void>>(organizationTypes.removeMemberUseCase).to(RemoveMemberUseCase)
+  bind<UseCase<ArchiveOrganizationDto, void>>(organizationTypes.archiveOrganizationUseCase).to(ArchiveOrganizationUseCase)
+  bind<UseCase<string, void>>(organizationTypes.restoreOrganizationUseCase).to(RestoreOrganizationUseCase)
+  bind<UseCase<void, ArchivedOrganization[]>>(organizationTypes.getArchivedOrganizationsUseCase).to(GetArchivedOrganizationsUseCase)
 })

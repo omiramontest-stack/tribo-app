@@ -1,6 +1,7 @@
 import 'reflect-metadata'
 import { injectable } from 'inversify'
-import type { OrganizationRepository, OnboardingDto, UpdateOrganizationDto, UpdateMemberRoleDto, RemoveMemberDto } from '@/domain/organization/repository/OrganizationRepository'
+import type { OrganizationRepository, OnboardingDto, UpdateOrganizationDto, UpdateMemberRoleDto, RemoveMemberDto, ArchiveOrganizationDto } from '@/domain/organization/repository/OrganizationRepository'
+import type { ArchivedOrganization } from '@/domain/organization/entities/ArchivedOrganization'
 import type { Organization } from '@/domain/organization/entities/Organization'
 import type { OrganizationMember, MemberRole } from '@/domain/organization/entities/OrganizationMember'
 import type { Invitation } from '@/domain/organization/entities/Invitation'
@@ -57,5 +58,18 @@ export class OrganizationHttpRepository implements OrganizationRepository {
 
   async removeMember(dto: RemoveMemberDto): Promise<void> {
     await apiClient.delete(`/organizations/${dto.organizationId}/members/${dto.memberId}`)
+  }
+
+  async archiveOrganization({ organizationId, ...body }: ArchiveOrganizationDto): Promise<void> {
+    await apiClient.post(`/organizations/${organizationId}/archive`, body)
+  }
+
+  async restoreOrganization(organizationId: string): Promise<void> {
+    await apiClient.post(`/organizations/${organizationId}/restore`)
+  }
+
+  async getArchivedOrganizations(): Promise<ArchivedOrganization[]> {
+    const res = await apiClient.get<{ organizations: ArchivedOrganization[] }>('/organizations/archived')
+    return res.organizations
   }
 }
