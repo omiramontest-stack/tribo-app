@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onUnmounted, nextTick, watch } from 'vue'
 import { usePassStore } from '@/app/stores/pass/PassStore'
 import { apiClient, ApiError } from '@/infrastructure/http/ApiClient'
 import type { PassWithWallet } from '@/application/pass/useCase/GetPassByTokenUseCase'
@@ -14,6 +14,9 @@ import { MAX_MONEY_AMOUNT, walletSettingsOf } from '@/domain/wallet/entities/Wal
 import type { UpdatePassDataResult } from '@/application/pass/useCase/UpdatePassDataUseCase'
 import { maxStampsForScan } from '@/domain/pass/stampsPerScan'
 import { useScannerCamera } from '@/app/composables/useScannerCamera'
+import { useSound } from '@/app/composables/useSound'
+import passAddedSound from '@/assets/sounds/pass-added.mp3'
+import rewardClaimedSound from '@/assets/sounds/reward-claimed.mp3'
 import StampScanPicker from '@/app/components/Scan/StampScanPicker.vue'
 import GiftcardAmountPicker from '@/app/components/Scan/GiftcardAmountPicker.vue'
 
@@ -79,6 +82,18 @@ function visitExtras() {
 }
 const loading = ref(false)
 const successMsg = ref('')
+
+// ── Sonidos: cada escaneo registrado suena; canjear un premio tiene su propio sonido ──
+const scanSound = useSound(passAddedSound)
+const rewardSound = useSound(rewardClaimedSound)
+/** El éxito actual es la entrega de un premio (no una visita, recarga o validación). */
+const rewardClaimed = ref(false)
+
+watch(step, (current) => {
+  if (current !== 'success') return
+  if (rewardClaimed.value) rewardSound.play()
+  else scanSound.play()
+})
 
 // ── Caducidad: no bloquea; se avisa al negocio y la visita renueva la vigencia ──
 const fmtDate = (iso: string) =>
@@ -341,6 +356,7 @@ async function startScanner() {
   scannedToken.value = null
   passResult.value = null
   expiryRenewal.value = null
+  rewardClaimed.value = false
   resetVisitInputs()
   errorMsg.value = ''
   showManualEntry.value = false
@@ -434,7 +450,9 @@ async function claimAndReset() {
     const renewedPass = await passStore.renewPass(scannedToken.value)
     passResult.value = { pass: renewedPass, wallet: passResult.value.wallet }
     showRenewModal.value = false
-    successMsg.value = renewedPass.data.type === 'bundle' ? 'Paquete recargado ✓' : 'Premio entregado ✓'
+    // Recargar un paquete no es un premio: suena como un escaneo normal.
+    rewardClaimed.value = renewedPass.data.type !== 'bundle'
+    successMsg.value = rewardClaimed.value ? 'Premio entregado ✓' : 'Paquete recargado ✓'
     step.value = 'success'
   } catch (e) {
     const code = e instanceof ApiError ? (e.body as { error?: string } | null)?.error : undefined
