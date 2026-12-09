@@ -10,6 +10,7 @@ import type CheckoutUseCase from '@/application/billing/useCase/CheckoutUseCase'
 import type BuyCreditsUseCase from '@/application/billing/useCase/BuyCreditsUseCase'
 import type OpenPortalUseCase from '@/application/billing/useCase/OpenPortalUseCase'
 import type { SharedPlan } from '@/domain/billing/entities/SharedPlan'
+import type { PlanUsage } from '@/domain/billing/entities/PlanUsage'
 
 export interface BillingPlan {
   id: string
@@ -25,6 +26,8 @@ export interface BillingPlan {
   smsCampaigns: boolean
   analyticsLevel: string
   geofencesPerWallet?: number
+  /** White-label: pases sin la marca TriboWallet. */
+  removeBranding?: boolean
 }
 
 export interface BillingSubscription {
@@ -53,6 +56,8 @@ export interface BillingStatus {
   trialInfo: TrialInfo | null
   /** Plan compartido entre negocios (opcional mientras la API no lo envíe). */
   sharedPlan?: SharedPlan
+  /** Uso del plan: wallets compartidas entre los negocios (opcional mientras la API no lo envíe). */
+  usage?: PlanUsage
 }
 
 export interface SmsPack {
@@ -89,6 +94,7 @@ export const useBillingStore = defineStore('BillingStore', () => {
   const sharedPlan = computed(() => state._status?.sharedPlan ?? null)
   /** El negocio activo está incluido en el plan de otro: no contrata ni administra plan. */
   const isIncludedInSharedPlan = computed(() => sharedPlan.value != null && !sharedPlan.value.isPayer)
+  const usage = computed(() => state._status?.usage ?? null)
 
   function requireOrgId(): string {
     const id = orgStore.activeOrgId
@@ -132,5 +138,5 @@ export const useBillingStore = defineStore('BillingStore', () => {
     return openPortalUseCase.run(requireOrgId(), `${window.location.origin}/admin/billing`)
   }
 
-  return { status, plans, smsPacks, sharedPlan, isIncludedInSharedPlan, fetchStatus, fetchPlans, fetchSmsPacks, checkout, buyCredits, openPortal }
+  return { status, plans, smsPacks, sharedPlan, usage, isIncludedInSharedPlan, fetchStatus, fetchPlans, fetchSmsPacks, checkout, buyCredits, openPortal }
 })
