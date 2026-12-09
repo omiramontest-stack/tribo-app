@@ -387,12 +387,6 @@ function close() {
                   style="resize: none;"
                 />
               </div>
-
-              <!-- Términos y condiciones: todos los pases los muestran (propios o estándar) -->
-              <div class="field">
-                <label class="field-label">Términos y condiciones</label>
-                <TermsEditor v-model="form.businessRules" :wallet-type="wallet.type" :standard-terms="standardTerms" />
-              </div>
             </section>
           </template>
 
@@ -401,6 +395,12 @@ function close() {
             <section class="form-section">
               <p class="section-title">Reglas de {{ wt.label }}</p>
               <WalletRulesForm :type="wallet.type" :rules="form.rules" />
+            </section>
+
+            <!-- Términos y condiciones: parte de las reglas en todas las wallets -->
+            <section class="form-section">
+              <p class="section-title">Términos y condiciones</p>
+              <TermsEditor v-model="form.businessRules" :wallet-type="wallet.type" :standard-terms="standardTerms" />
             </section>
           </template>
 
