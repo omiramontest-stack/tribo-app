@@ -119,7 +119,8 @@ const selectedTypeLocked = computed(() => creationTypes.value.find(t => t.value 
 
 const canGoNext = computed(() => {
   if (selectedTypeLocked.value) return false
-  if (step.value === 2) return form.businessName.trim().length > 0 && !hasTextContrastIssue.value && !termsIncomplete.value
+  if (step.value === 2) return form.businessName.trim().length > 0 && !hasTextContrastIssue.value
+  if (step.value === 4) return !termsIncomplete.value
   return true
 })
 
@@ -408,10 +409,6 @@ async function handleSubmit() {
                               <label class="field-label">Descripcion</label>
                               <textarea v-model="form.description" rows="2" placeholder="Descripcion breve del programa de lealtad..." class="field-input" style="resize:none" />
                             </div>
-                            <div class="field">
-                              <label class="field-label">Términos y condiciones</label>
-                              <TermsEditor v-model="termsText" :wallet-type="form.type" :standard-terms="standardTerms" />
-                            </div>
                           </div>
                         </Transition>
                       </div>
@@ -460,6 +457,12 @@ async function handleSubmit() {
                     Tipo de wallet: <strong>{{ selectedWt.label }}</strong>
                   </div>
                   <WalletRulesForm :type="form.type" :rules="form.rules" />
+
+                  <!-- Términos y condiciones: parte de las reglas en todas las wallets -->
+                  <div class="field terms-field">
+                    <label class="field-label">Términos y condiciones</label>
+                    <TermsEditor v-model="termsText" :wallet-type="form.type" :standard-terms="standardTerms" />
+                  </div>
                 </template>
 
                 <!-- Step 5: Vista previa -->
@@ -887,6 +890,7 @@ async function handleSubmit() {
 .opt-badge               { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); background: var(--bg-surface); border: 1px solid var(--border); border-radius: 999px; padding: 2px 7px; flex-shrink: 0; }
 .opt-chevron             { color: var(--text-faint); flex-shrink: 0; transition: transform 0.22s ease; }
 .opt-chevron--open       { transform: rotate(180deg); }
+.terms-field             { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
 .opt-body                { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; }
 
 .opt-collapse-enter-active { transition: max-height 0.28s ease, opacity 0.22s ease; overflow: hidden; max-height: 500px; }
