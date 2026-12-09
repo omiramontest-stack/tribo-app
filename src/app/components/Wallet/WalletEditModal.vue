@@ -16,6 +16,8 @@ import { buildWalletDesignUpdate, toEditableWalletDesign } from '@/application/w
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
 import type { WalletRules } from '@/domain/wallet/entities/WalletRules'
 import type { WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
+import TermsEditor from '@/app/components/Wallet/TermsEditor.vue'
+import { countPlaceholders } from '@/app/config/termsTemplates'
 
 // ─── Props / Emits ─────────────────────────────────────────────────────────────
 const props = defineProps<{ modelValue: boolean; wallet: Wallet }>()
@@ -91,20 +93,8 @@ function buildForm(w: Wallet): EditForm {
 
 const form = reactive<EditForm>(buildForm(props.wallet))
 
-// Términos: sin texto propio la wallet usa los estándar de su tipo (los arma la API).
-const editingTerms = ref(false)
-const usesStandardTerms = computed(() => !form.businessRules.trim() && !!props.wallet.standardTerms && !editingTerms.value)
-
-/** Parte de los estándar para que el negocio solo ajuste lo que necesite. */
-function customizeTerms() {
-  form.businessRules = props.wallet.standardTerms ?? ''
-  editingTerms.value = true
-}
-
-function useStandardTerms() {
-  form.businessRules = ''
-  editingTerms.value = false
-}
+/** Términos con [datos] sin completar: no se guardan así en los pases. */
+const termsIncomplete = computed(() => countPlaceholders(form.businessRules) > 0)
 
 // Color del texto (null = automático) para la vista previa y para bloquear un guardado ilegible.
 const textColors = computed(() => readTextColors(form.theme))
@@ -124,7 +114,6 @@ watch(
   (open) => {
     if (open) {
       Object.assign(form, buildForm(props.wallet))
-      editingTerms.value = false
       uploadError.value = ''
       apiError.value    = ''
       apiSuccess.value  = false
@@ -139,7 +128,7 @@ const apiError   = ref('')
 const apiSuccess = ref(false)
 
 async function save() {
-  if (!form.businessName.trim() || hasTextContrastIssue.value) return
+  if (!form.businessName.trim() || hasTextContrastIssue.value || termsIncomplete.value) return
 
   saving.value     = true
   apiError.value   = ''
@@ -395,29 +384,7 @@ function close() {
               <!-- Términos y condiciones: todos los pases los muestran (propios o estándar) -->
               <div class="field">
                 <label class="field-label">Términos y condiciones</label>
-                <template v-if="usesStandardTerms">
-                  <div class="terms-standard">
-                    <span class="terms-badge">Estándar</span>
-                    <p class="terms-text">{{ wallet.standardTerms }}</p>
-                  </div>
-                  <button type="button" class="terms-action" @click="customizeTerms">Personalizar términos</button>
-                </template>
-                <template v-else>
-                  <textarea
-                    v-model="form.businessRules"
-                    rows="6"
-                    placeholder="Ej: Válido solo en sucursal principal. No acumulable con otras promociones."
-                    class="field-input"
-                    style="resize: vertical;"
-                  />
-                  <button v-if="wallet.standardTerms" type="button" class="terms-action" @click="useStandardTerms">
-                    Volver a los términos estándar
-                  </button>
-                </template>
-                <p class="field-hint">
-                  Aparecen en el reverso del pase (Apple Wallet y Google Wallet) y en la página del cliente.
-                  Los estándar se arman con las reglas de esta wallet y se actualizan solos.
-                </p>
+                <TermsEditor v-model="form.businessRules" :wallet-type="wallet.type" :standard-terms="wallet.standardTerms" />
               </div>
             </section>
           </template>
@@ -458,7 +425,7 @@ function close() {
           <button class="btn-cancel" :disabled="saving" @click="close">Cancelar</button>
           <button
             class="btn-save"
-            :disabled="saving || !form.businessName.trim() || hasTextContrastIssue"
+            :disabled="saving || !form.businessName.trim() || hasTextContrastIssue || termsIncomplete"
             v-write @click="save"
           >
             <svg v-if="saving" class="spin" width="13" height="13" viewBox="0 0 24 24"
@@ -682,38 +649,6 @@ function close() {
   box-sizing: border-box;
 }
 .field-input:focus { border-color: var(--primary-mid, var(--primary-text)); }
-
-.terms-standard {
-  padding: 12px 14px;
-  border-radius: 10px;
-  border: 1.5px dashed var(--border);
-  background: var(--bg-field);
-}
-.terms-badge {
-  display: inline-block;
-  margin-bottom: 6px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--bg-subtle);
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.terms-text { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text-medium); white-space: pre-line; }
-.terms-action {
-  align-self: flex-start;
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--primary-text);
-  cursor: pointer;
-}
-.terms-action:hover { text-decoration: underline; }
 
 .field-hint {
   font-size: 11.5px;

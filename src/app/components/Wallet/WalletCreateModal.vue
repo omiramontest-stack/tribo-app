@@ -19,6 +19,8 @@ import { readTextColors, textContrastIssues } from '@/application/wallet/utils/w
 import type { CreateWalletDto } from '@/application/wallet/dto/CreateWalletDto'
 import type { WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
 import type { WalletType } from '@/domain/wallet/entities/Wallet'
+import TermsEditor from '@/app/components/Wallet/TermsEditor.vue'
+import { countPlaceholders } from '@/app/config/termsTemplates'
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit  = defineEmits<{ 'update:modelValue': [v: boolean] }>()
@@ -102,11 +104,18 @@ const STEPS = [
   { n: 5, label: 'Vista previa', optional: false },
 ]
 
+/** Términos del negocio (vacío = estándar de su tipo); con [datos] pendientes no se crea. */
+const termsText = computed({
+  get: () => form.businessRules ?? '',
+  set: (value: string) => { form.businessRules = value },
+})
+const termsIncomplete = computed(() => countPlaceholders(termsText.value) > 0)
+
 const selectedTypeLocked = computed(() => creationTypes.value.find(t => t.value === form.type)?.locked ?? false)
 
 const canGoNext = computed(() => {
   if (selectedTypeLocked.value) return false
-  if (step.value === 2) return form.businessName.trim().length > 0 && !hasTextContrastIssue.value
+  if (step.value === 2) return form.businessName.trim().length > 0 && !hasTextContrastIssue.value && !termsIncomplete.value
   return true
 })
 
@@ -154,7 +163,7 @@ function onDrop(e: DragEvent) {
  * el modal no se cerraba y un segundo clic creaba una wallet duplicada.
  */
 async function handleSubmit() {
-  if (loading.value || selectedTypeLocked.value) return
+  if (loading.value || selectedTypeLocked.value || termsIncomplete.value) return
   loading.value     = true
   submitError.value = ''
 
@@ -397,8 +406,7 @@ async function handleSubmit() {
                             </div>
                             <div class="field">
                               <label class="field-label">Términos y condiciones</label>
-                              <textarea v-model="form.businessRules" rows="3" placeholder="Ej: Válido solo en sucursal principal..." class="field-input" style="resize:vertical" />
-                              <p class="field-hint">Si lo dejas vacío, el pase usa términos estándar para este tipo de wallet, armados con sus reglas. Puedes personalizarlos después.</p>
+                              <TermsEditor v-model="termsText" :wallet-type="form.type" />
                             </div>
                           </div>
                         </Transition>
