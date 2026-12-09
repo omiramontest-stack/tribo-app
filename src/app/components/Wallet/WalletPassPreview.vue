@@ -24,12 +24,15 @@ const props = withDefaults(defineProps<{
   labelColor?: HexColor | null
   altText?: string | null
   compact?: boolean
+  /** Términos del reverso (los del negocio o los estándar); sin valor no se muestran. */
+  terms?: string | null
 }>(), {
   logoUrl: null,
   textColor: null,
   labelColor: null,
   altText: null,
   compact: false,
+  terms: null,
 })
 
 /** Contenido de ejemplo del QR (no es un pase real). */
@@ -60,63 +63,106 @@ const cardStyle = computed(() => ({
 </script>
 
 <template>
-  <figure class="pp" :class="{ 'pp--compact': compact }" :style="cardStyle" aria-label="Vista previa del pase">
-    <!-- Header: logo + campo de encabezado -->
-    <div class="pp-header">
-      <img v-if="logoUrl" :src="logoUrl" class="pp-logo" alt="" />
-      <span v-else class="pp-logo-placeholder">{{ businessName || 'Tu logo' }}</span>
-      <div v-if="model.header" class="pp-field pp-field--end">
-        <span class="pp-label">{{ model.header.label }}</span>
-        <span class="pp-value pp-value--header">{{ model.header.value }}</span>
+  <div class="pp-wrap" :class="{ 'pp-wrap--compact': compact }">
+    <figure class="pp" :class="{ 'pp--compact': compact }" :style="cardStyle" aria-label="Vista previa del pase">
+      <!-- Header: logo + campo de encabezado -->
+      <div class="pp-header">
+        <img v-if="logoUrl" :src="logoUrl" class="pp-logo" alt="" />
+        <span v-else class="pp-logo-placeholder">{{ businessName || 'Tu logo' }}</span>
+        <div v-if="model.header" class="pp-field pp-field--end">
+          <span class="pp-label">{{ model.header.label }}</span>
+          <span class="pp-value pp-value--header">{{ model.header.value }}</span>
+        </div>
       </div>
-    </div>
 
-    <!-- Franja -->
-    <div v-if="model.hasStrip" class="pp-strip" :style="{ background: colors.stripGradient }">
-      <div v-if="model.stamps" class="pp-stamps">
-        <span
-          v-for="i in model.stamps.total"
-          :key="i"
-          class="pp-stamp"
-          :class="i <= model.stamps.filled ? 'pp-stamp--on' : 'pp-stamp--off'"
-        >
-          <span v-if="isCustomStampIcon" class="pp-stamp-icon" v-html="model.stamps.customSvg" />
-          <svg v-else viewBox="0 0 24 24" class="pp-stamp-icon" v-html="stampIcon.svg" />
-        </span>
+      <!-- Franja -->
+      <div v-if="model.hasStrip" class="pp-strip" :style="{ background: colors.stripGradient }">
+        <div v-if="model.stamps" class="pp-stamps">
+          <span
+            v-for="i in model.stamps.total"
+            :key="i"
+            class="pp-stamp"
+            :class="i <= model.stamps.filled ? 'pp-stamp--on' : 'pp-stamp--off'"
+          >
+            <span v-if="isCustomStampIcon" class="pp-stamp-icon" v-html="model.stamps.customSvg" />
+            <svg v-else viewBox="0 0 24 24" class="pp-stamp-icon" v-html="stampIcon.svg" />
+          </span>
+        </div>
+        <div v-else-if="model.primary" class="pp-field">
+          <span class="pp-label">{{ model.primary.label }}</span>
+          <span class="pp-value pp-value--primary">{{ model.primary.value }}</span>
+        </div>
       </div>
-      <div v-else-if="model.primary" class="pp-field">
+      <div v-else-if="model.primary" class="pp-primary-plain pp-field">
         <span class="pp-label">{{ model.primary.label }}</span>
         <span class="pp-value pp-value--primary">{{ model.primary.value }}</span>
       </div>
-    </div>
-    <div v-else-if="model.primary" class="pp-primary-plain pp-field">
-      <span class="pp-label">{{ model.primary.label }}</span>
-      <span class="pp-value pp-value--primary">{{ model.primary.value }}</span>
-    </div>
 
-    <!-- Campos secundarios -->
-    <div class="pp-secondary">
-      <div v-for="field in model.secondary" :key="field.label" class="pp-field">
-        <span class="pp-label">{{ field.label }}</span>
-        <span class="pp-value">{{ field.value }}</span>
+      <!-- Campos secundarios -->
+      <div class="pp-secondary">
+        <div v-for="field in model.secondary" :key="field.label" class="pp-field">
+          <span class="pp-label">{{ field.label }}</span>
+          <span class="pp-value">{{ field.value }}</span>
+        </div>
       </div>
-    </div>
 
-    <!-- Código -->
-    <div class="pp-barcode">
-      <div class="pp-qr">
-        <WalletQR :url="SAMPLE_QR_CONTENT" :size="qrSize" />
-        <span v-if="altText" class="pp-alt">{{ altText }}</span>
+      <!-- Código -->
+      <div class="pp-barcode">
+        <div class="pp-qr">
+          <WalletQR :url="SAMPLE_QR_CONTENT" :size="qrSize" />
+          <span v-if="altText" class="pp-alt">{{ altText }}</span>
+        </div>
       </div>
-    </div>
 
-    <figcaption v-if="colors.backgroundDarkened" class="pp-note">
-      El fondo se oscurece un poco en Apple Wallet para que el texto blanco se lea.
-    </figcaption>
-  </figure>
+      <figcaption v-if="colors.backgroundDarkened" class="pp-note">
+        El fondo se oscurece un poco en Apple Wallet para que el texto blanco se lea.
+      </figcaption>
+    </figure>
+
+    <!-- Reverso: como en Apple/Google Wallet y la página del cliente -->
+    <details v-if="terms?.trim()" class="pp-terms">
+      <summary class="pp-terms-summary">
+        <span>Términos y condiciones</span>
+        <svg class="pp-terms-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </summary>
+      <p class="pp-terms-text">{{ terms }}</p>
+    </details>
+  </div>
 </template>
 
 <style scoped>
+.pp-wrap { width: 100%; max-width: 320px; display: flex; flex-direction: column; gap: 10px; }
+.pp-wrap--compact { max-width: 240px; }
+.pp-terms {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  padding: 10px 12px;
+}
+.pp-terms-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.pp-terms-summary::-webkit-details-marker { display: none; }
+.pp-terms-chevron { width: 14px; height: 14px; transition: transform 0.2s; }
+.pp-terms[open] .pp-terms-chevron { transform: rotate(180deg); }
+.pp-terms-text {
+  margin: 8px 0 0;
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-medium);
+  white-space: pre-line;
+}
 .pp {
   margin: 0;
   width: 100%;

@@ -14,6 +14,7 @@ import UpdateWalletSettingsUseCase from '@/application/wallet/useCase/UpdateWall
 import GetWalletsUseCase from '@/application/wallet/useCase/GetWalletsUseCase'
 import GetWalletByIdUseCase from '@/application/wallet/useCase/GetWalletByIdUseCase'
 import DeleteWalletUseCase from '@/application/wallet/useCase/DeleteWalletUseCase'
+import GetStandardTermsUseCase from '@/application/wallet/useCase/GetStandardTermsUseCase'
 
 export default new ContainerModule((bind: interfaces.Bind) => {
   bind<WalletRepository>(walletTypes.walletRepository).to(WalletHttpRepository)
@@ -23,4 +24,5 @@ export default new ContainerModule((bind: interfaces.Bind) => {
   bind(walletTypes.getWalletsUseCase).to(GetWalletsUseCase)
   bind(walletTypes.getWalletByIdUseCase).to(GetWalletByIdUseCase)
   bind(walletTypes.deleteWalletUseCase).to(DeleteWalletUseCase)
+  bind(walletTypes.getStandardTermsUseCase).to(GetStandardTermsUseCase)
 })

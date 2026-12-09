@@ -6,4 +6,5 @@ export default {
   getWalletsUseCase: Symbol('GetWalletsUseCase'),
   getWalletByIdUseCase: Symbol('GetWalletByIdUseCase'),
   deleteWalletUseCase: Symbol('DeleteWalletUseCase'),
+  getStandardTermsUseCase: Symbol('GetStandardTermsUseCase'),
 }

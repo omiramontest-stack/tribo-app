@@ -2,7 +2,7 @@ import 'reflect-metadata'
 import { injectable } from 'inversify'
 
 import type { WalletSettings } from '@/domain/wallet/entities/WalletSettings'
-import type { WalletRepository } from '@/domain/wallet/repository/WalletRepository'
+import type { StandardTermsDraft, WalletRepository } from '@/domain/wallet/repository/WalletRepository'
 import type { Wallet } from '@/domain/wallet/entities/Wallet'
 import type { UpdateWalletDto } from '@/application/wallet/dto/UpdateWalletDto'
 import { apiClient, ApiError } from '@/infrastructure/http/ApiClient'
@@ -37,5 +37,10 @@ export class WalletHttpRepository implements WalletRepository {
 
   async delete(orgId: string, id: string): Promise<void> {
     await apiClient.delete(`/organizations/${orgId}/wallets/${id}`)
+  }
+
+  async standardTerms(orgId: string, draft: StandardTermsDraft): Promise<string> {
+    const { standardTerms } = await apiClient.post<{ standardTerms: string }>(`/organizations/${orgId}/wallets/standard-terms`, draft)
+    return standardTerms
   }
 }

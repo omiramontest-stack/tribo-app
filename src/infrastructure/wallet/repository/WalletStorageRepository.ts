@@ -47,4 +47,8 @@ export class WalletStorageRepository implements WalletRepository {
   async updateSettings(): Promise<Wallet> {
     throw new Error('updateSettings not supported in storage repository')
   }
+
+  async standardTerms(): Promise<string> {
+    throw new Error('standardTerms not supported in storage repository')
+  }
 }

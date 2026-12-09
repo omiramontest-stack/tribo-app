@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch, computed } from 'vue'
+import { reactive, ref, watch, computed, toRef } from 'vue'
 import { useWalletStore } from '@/app/stores/wallet/WalletStore'
 import { walletTypeConfig } from '@/app/config/walletTypeConfig'
 import { useImgbbUpload } from '@/app/composables/useImgbbUpload'
@@ -18,6 +18,7 @@ import type { WalletRules } from '@/domain/wallet/entities/WalletRules'
 import type { WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
 import TermsEditor from '@/app/components/Wallet/TermsEditor.vue'
 import { countPlaceholders } from '@/app/config/termsTemplates'
+import { useStandardTerms } from '@/app/composables/useStandardTerms'
 
 // ─── Props / Emits ─────────────────────────────────────────────────────────────
 const props = defineProps<{ modelValue: boolean; wallet: Wallet }>()
@@ -92,6 +93,11 @@ function buildForm(w: Wallet): EditForm {
 }
 
 const form = reactive<EditForm>(buildForm(props.wallet))
+
+// Términos estándar al día con el nombre y las reglas que se están editando.
+const { standardTerms } = useStandardTerms(toRef(form, 'businessName'), toRef(form, 'rules'), props.wallet.standardTerms)
+/** Lo que verá el cliente en el reverso: los del negocio o los estándar. */
+const previewTerms = computed(() => form.businessRules.trim() || standardTerms.value || null)
 
 /** Términos con [datos] sin completar: no se guardan así en los pases. */
 const termsIncomplete = computed(() => countPlaceholders(form.businessRules) > 0)
@@ -366,6 +372,7 @@ function close() {
                   :text-color="previewText?.text ?? null"
                   :label-color="previewText?.label ?? null"
                   :alt-text="form.theme.barcode?.altText ?? null"
+                  :terms="previewTerms"
                 />
               </div>
 
@@ -384,7 +391,7 @@ function close() {
               <!-- Términos y condiciones: todos los pases los muestran (propios o estándar) -->
               <div class="field">
                 <label class="field-label">Términos y condiciones</label>
-                <TermsEditor v-model="form.businessRules" :wallet-type="wallet.type" :standard-terms="wallet.standardTerms" />
+                <TermsEditor v-model="form.businessRules" :wallet-type="wallet.type" :standard-terms="standardTerms" />
               </div>
             </section>
           </template>
