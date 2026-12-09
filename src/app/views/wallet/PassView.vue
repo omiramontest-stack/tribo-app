@@ -13,6 +13,7 @@ import CouponCard from '@/app/components/Wallet/CouponCard.vue'
 import WalletQR from '@/app/components/Wallet/WalletQR.vue'
 import TierProgressBadge from '@/app/components/Wallet/TierProgressBadge.vue'
 import PassBackSection from '@/app/components/Wallet/PassBackSection.vue'
+import PassTermsSection from '@/app/components/Wallet/PassTermsSection.vue'
 import { usePassStore } from '@/app/stores/pass/PassStore'
 import { ApiError, apiClient, ORGANIZATION_ARCHIVED } from '@/infrastructure/http/ApiClient'
 import type { CashbackRules } from '@/domain/wallet/entities/WalletRules'
@@ -261,6 +262,8 @@ onMounted(async () => {
           </div>
         </div>
       </div>
+
+      <PassTermsSection v-if="passStore.currentPassWallet?.terms" :terms="passStore.currentPassWallet.terms" />
     </div>
   </WalletPublicLayout>
 </template>
