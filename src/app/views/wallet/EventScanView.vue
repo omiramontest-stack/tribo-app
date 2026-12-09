@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, onUnmounted } from 'vue'
+import { useSound } from '@/app/composables/useSound'
+import passAddedSound from '@/assets/sounds/pass-added.mp3'
 import { BrowserQRCodeReader } from '@zxing/browser'
 import { apiClient, ApiError } from '@/infrastructure/http/ApiClient'
 
@@ -15,6 +17,8 @@ interface ScanResult {
 const step = ref<ScanStep>('scanning')
 const videoRef = ref<HTMLVideoElement | null>(null)
 const result = ref<ScanResult | null>(null)
+
+const scanSound = useSound(passAddedSound)
 
 let stopScanning: (() => void) | null = null
 
@@ -45,6 +49,7 @@ async function scanPass(token: string) {
     const data = await apiClient.post<ScanResult>(`/passes/scan/${token}`)
     result.value = data
     step.value = 'success'
+    scanSound.play()
   } catch (e) {
     if (e instanceof ApiError) {
       const body = e.body as { error?: string } | null
