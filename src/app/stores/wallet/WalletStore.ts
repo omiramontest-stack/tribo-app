@@ -13,6 +13,8 @@ import type { UpdateWalletInput } from '@/application/wallet/useCase/UpdateWalle
 import type { GetWalletByIdInput } from '@/application/wallet/useCase/GetWalletByIdUseCase'
 import type { DeleteWalletInput } from '@/application/wallet/useCase/DeleteWalletUseCase'
 import type UseCase from '@/application/common/useCase/UseCase'
+import type { GetStandardTermsInput } from '@/application/wallet/useCase/GetStandardTermsUseCase'
+import type { StandardTermsDraft } from '@/domain/wallet/repository/WalletRepository'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
 
 export const useWalletStore = defineStore('WalletStore', () => {
@@ -22,6 +24,7 @@ export const useWalletStore = defineStore('WalletStore', () => {
   const updateWalletUseCase = container.get<UseCase<UpdateWalletInput, Wallet>>(walletTypes.updateWalletUseCase)
   const updateWalletSettingsUseCase = container.get<UseCase<UpdateWalletSettingsInput, Wallet>>(walletTypes.updateWalletSettingsUseCase)
   const getWalletsUseCase = container.get<UseCase<string, Wallet[]>>(walletTypes.getWalletsUseCase)
+  const getStandardTermsUseCase = container.get<UseCase<GetStandardTermsInput, string>>(walletTypes.getStandardTermsUseCase)
   const getWalletByIdUseCase = container.get<UseCase<GetWalletByIdInput, Wallet>>(walletTypes.getWalletByIdUseCase)
   const deleteWalletUseCase = container.get<UseCase<DeleteWalletInput, void>>(walletTypes.deleteWalletUseCase)
 
@@ -80,7 +83,13 @@ export const useWalletStore = defineStore('WalletStore', () => {
     state._wallets = []
   }
 
+  /** Términos estándar de un borrador, para la vista previa del editor. */
+  async function standardTerms(draft: StandardTermsDraft): Promise<string> {
+    return getStandardTermsUseCase.run({ orgId: requireOrgId(), draft })
+  }
+
   return {
+    standardTerms,
     wallets,
     currentWallet,
     fetchWallets,

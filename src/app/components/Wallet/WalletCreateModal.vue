@@ -21,6 +21,7 @@ import type { WalletThemeOverrides } from '@/domain/wallet/entities/WalletTheme'
 import type { WalletType } from '@/domain/wallet/entities/Wallet'
 import TermsEditor from '@/app/components/Wallet/TermsEditor.vue'
 import { countPlaceholders } from '@/app/config/termsTemplates'
+import { useStandardTerms } from '@/app/composables/useStandardTerms'
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit  = defineEmits<{ 'update:modelValue': [v: boolean] }>()
@@ -110,6 +111,9 @@ const termsText = computed({
   set: (value: string) => { form.businessRules = value },
 })
 const termsIncomplete = computed(() => countPlaceholders(termsText.value) > 0)
+const { standardTerms } = useStandardTerms(computed(() => form.businessName), computed(() => form.rules))
+/** Lo que verá el cliente en el reverso: los del negocio o los estándar. */
+const previewTerms = computed(() => termsText.value.trim() || standardTerms.value || null)
 
 const selectedTypeLocked = computed(() => creationTypes.value.find(t => t.value === form.type)?.locked ?? false)
 
@@ -406,7 +410,7 @@ async function handleSubmit() {
                             </div>
                             <div class="field">
                               <label class="field-label">Términos y condiciones</label>
-                              <TermsEditor v-model="termsText" :wallet-type="form.type" />
+                              <TermsEditor v-model="termsText" :wallet-type="form.type" :standard-terms="standardTerms" />
                             </div>
                           </div>
                         </Transition>
@@ -424,6 +428,7 @@ async function handleSubmit() {
                         :accent="form.accentColor"
                         :text-color="previewText?.text ?? null"
                         :label-color="previewText?.label ?? null"
+                        :terms="previewTerms"
                       />
                     </div>
                   </div>
@@ -474,6 +479,7 @@ async function handleSubmit() {
                         :text-color="previewText?.text ?? null"
                         :label-color="previewText?.label ?? null"
                         :alt-text="form.theme.barcode?.altText ?? null"
+                        :terms="previewTerms"
                       />
                       <p class="preview-caption">Estimado de Apple Wallet con datos de ejemplo · Google Wallet ajusta su propio diseño</p>
                     </div>
