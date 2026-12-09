@@ -396,9 +396,9 @@ async function handleSubmit() {
                               <textarea v-model="form.description" rows="2" placeholder="Descripcion breve del programa de lealtad..." class="field-input" style="resize:none" />
                             </div>
                             <div class="field">
-                              <label class="field-label">Reglas / Terminos y condiciones</label>
-                              <textarea v-model="form.businessRules" rows="3" placeholder="Ej: Valido solo en sucursal principal..." class="field-input" style="resize:vertical" />
-                              <p class="field-hint">Aparece en el reverso del pase en Apple/Google Wallet.</p>
+                              <label class="field-label">Términos y condiciones</label>
+                              <textarea v-model="form.businessRules" rows="3" placeholder="Ej: Válido solo en sucursal principal..." class="field-input" style="resize:vertical" />
+                              <p class="field-hint">Si lo dejas vacío, el pase usa términos estándar para este tipo de wallet, armados con sus reglas. Puedes personalizarlos después.</p>
                             </div>
                           </div>
                         </Transition>
