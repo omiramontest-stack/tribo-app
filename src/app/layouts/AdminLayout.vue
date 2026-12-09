@@ -598,7 +598,7 @@ const iconPaths: Record<string, string> = {
               </div>
               <div style="font-size: 18px; font-weight: 800; color: var(--text-ink); margin-bottom: 8px;">Límite de wallets alcanzado</div>
               <div style="font-size: 13px; color: var(--text-muted); line-height: 1.7; margin-bottom: 24px;">
-                {{ planGate.event.value.message }}. Actualiza tu plan para crear más wallets.
+                {{ planGate.event.value.message }}
               </div>
               <button
                 style="width: 100%; padding: 12px 16px; border-radius: 10px; background: var(--primary); border: none; font-size: 13px; font-weight: 700; color: var(--on-primary); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; font-family: inherit;"

@@ -1,6 +1,7 @@
 /**
  * Plan compartido: un negocio paga y otros negocios del mismo dueño se incluyen en su
- * plan (prueba 1, Base 2, Pro 5). Cada negocio conserva sus propios límites y créditos.
+ * plan (prueba y Base 1, Pro 3). Comparten el pago y el cupo de wallets; los créditos
+ * SMS son de cada negocio.
  */
 export interface SharedPlanOrganization {
   id: string
