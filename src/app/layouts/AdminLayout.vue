@@ -261,7 +261,7 @@ const iconPaths: Record<string, string> = {
         </span>
       </div>
 
-      <OrgSwitcher v-if="!supportStore.isActive" :dark="false" />
+      <OrgSwitcher :dark="false" />
 
       <nav style="flex: 1; display: flex; flex-direction: column; gap: 14px;">
         <div v-for="group in navGroups" :key="group.label" style="display: flex; flex-direction: column; gap: 2px;">
@@ -651,7 +651,7 @@ const iconPaths: Record<string, string> = {
           </div>
 
           <!-- Org switcher -->
-          <div v-if="!supportStore.isActive" style="padding: 8px 16px 14px; border-bottom: 1px solid var(--on-primary-border); flex-shrink: 0;">
+          <div style="padding: 8px 16px 14px; border-bottom: 1px solid var(--on-primary-border); flex-shrink: 0;">
             <OrgSwitcher :dark="true" />
           </div>
 

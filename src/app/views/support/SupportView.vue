@@ -5,7 +5,7 @@ import { useSupportStore } from '@/app/stores/support/SupportStore'
 import { useDebounce } from '@/app/composables/useDebounce'
 import { MIN_REASON_LENGTH } from '@/application/support/useCase/StartSupportSessionUseCase'
 import type { CustomerSearchResult, SupportAccessMode } from '@/domain/support/entities/SupportSession'
-import { ApiError } from '@/infrastructure/http/ApiClient'
+import { supportErrorMessage } from '@/app/config/supportErrors'
 
 const router = useRouter()
 const supportStore = useSupportStore()
@@ -25,21 +25,7 @@ const ending = ref(false)
 
 const canStart = computed(() => !!selected.value && reason.value.trim().length >= MIN_REASON_LENGTH && !starting.value)
 
-const ERROR_MESSAGES: Record<string, string> = {
-  NOT_PLATFORM_STAFF: 'Tu cuenta no tiene acceso al modo soporte.',
-  SUPPORT_REASON_REQUIRED: `Escribe un motivo de al menos ${MIN_REASON_LENGTH} caracteres.`,
-  SUPPORT_MODE_NOT_ALLOWED: 'Solo un superadmin puede abrir sesiones con acceso completo.',
-  INVALID_SUPPORT_TARGET: 'No puedes abrir una sesión de soporte con esta cuenta.',
-  NOT_FOUND: 'El usuario ya no pertenece a esta organización.',
-}
 
-function messageFor(e: unknown, fallback: string): string {
-  if (e instanceof ApiError) {
-    const code = (e.body as { error?: string } | null)?.error
-    if (code && ERROR_MESSAGES[code]) return ERROR_MESSAGES[code]
-  }
-  return fallback
-}
 
 watch(debouncedQuery, async (q) => {
   selected.value = null
@@ -53,7 +39,7 @@ watch(debouncedQuery, async (q) => {
     results.value = await supportStore.searchCustomers(q)
   } catch (e) {
     results.value = []
-    searchError.value = messageFor(e, 'No se pudo buscar. Intenta de nuevo.')
+    searchError.value = supportErrorMessage(e, 'No se pudo buscar. Intenta de nuevo.')
   } finally {
     searching.value = false
   }
@@ -83,7 +69,7 @@ async function startSession() {
     })
     goTo('Dashboard')
   } catch (e) {
-    startError.value = messageFor(e, 'No se pudo iniciar la sesión de soporte.')
+    startError.value = supportErrorMessage(e, 'No se pudo iniciar la sesión de soporte.')
     starting.value = false
   }
 }

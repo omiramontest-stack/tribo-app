@@ -23,6 +23,8 @@ export interface SupportRepository {
   searchCustomers(query: string): Promise<CustomerSearchResult[]>
   startSession(dto: StartSupportSessionDto): Promise<SupportSession>
   endSession(): Promise<void>
+  /** Durante una sesión: pasar a otro negocio del mismo cliente. */
+  switchOrganization(organizationId: string): Promise<SupportSession>
   getOrganizationAccess(organizationId: string): Promise<OrganizationSupportAccess>
   updateOrganizationAccess(organizationId: string, allowed: boolean): Promise<boolean>
 }

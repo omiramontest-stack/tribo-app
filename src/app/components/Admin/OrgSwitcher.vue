@@ -4,6 +4,8 @@ import { useRouter } from 'vue-router'
 import { useOrganizationStore } from '@/app/stores/organization/OrganizationStore'
 import { useAuthStore } from '@/app/stores/auth/AuthStore'
 import { useBillingStore } from '@/app/stores/billing/BillingStore'
+import { useSupportStore } from '@/app/stores/support/SupportStore'
+import { supportErrorMessage } from '@/app/config/supportErrors'
 import { useTheme } from '@/app/composables/useTheme'
 import { useToast } from '@/app/composables/useToast'
 import { canAddBusiness, type Organization } from '@/domain/organization/entities/Organization'
@@ -29,6 +31,7 @@ const onCardDot = computed(() => props.dark
 const orgStore    = useOrganizationStore()
 const authStore   = useAuthStore()
 const billingStore = useBillingStore()
+const supportStore = useSupportStore()
 const router      = useRouter()
 const toast       = useToast()
 
@@ -78,6 +81,7 @@ async function select(org: Organization) {
   if (org.id === orgStore.activeOrg?.id) { open.value = false; return }
   switching.value = true
   open.value = false
+  if (supportStore.isActive) return switchSupportOrganization(org)
   try {
     await authStore.switchOrg(org)
     toast.show('Organización cambiada', 'success')
@@ -85,6 +89,20 @@ async function select(org: Organization) {
   } catch {
     toast.show('Error al cambiar de organización', 'error')
   } finally {
+    switching.value = false
+  }
+}
+
+/**
+ * En modo soporte se cambia de negocio con una sesión nueva (la API la audita aparte) y se
+ * recarga la app completa, igual que al entrar al modo soporte, para no mezclar datos.
+ */
+async function switchSupportOrganization(org: Organization) {
+  try {
+    await supportStore.switchOrganization(org.id)
+    window.location.assign(router.resolve({ name: 'Dashboard' }).href)
+  } catch (e) {
+    toast.show(supportErrorMessage(e, 'No se pudo cambiar de negocio.'), 'error')
     switching.value = false
   }
 }
@@ -242,9 +260,9 @@ onUnmounted(() => document.removeEventListener('mousedown', handleOutsideClick))
         </button>
       </div>
 
-      <!-- Nueva organización (solo owners) -->
+      <!-- Nueva organización (solo owners; no en modo soporte) -->
       <div
-        v-if="canAddBusiness(orgStore.activeOrg)"
+        v-if="canAddBusiness(orgStore.activeOrg) && !supportStore.isActive"
         class="py-1"
         :style="dark ? 'border-top: 1px solid var(--border-nav);' : 'border-top: 1px solid var(--border);'"
       >
