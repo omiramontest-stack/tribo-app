@@ -18,6 +18,7 @@ export const useSupportStore = defineStore('SupportStore', () => {
   const searchCustomersUseCase = container.get<UseCase<string, CustomerSearchResult[]>>(supportTypes.searchCustomersUseCase)
   const startSessionUseCase = container.get<UseCase<StartSupportSessionDto, SupportSession>>(supportTypes.startSupportSessionUseCase)
   const endSessionUseCase = container.get<UseCase<void, void>>(supportTypes.endSupportSessionUseCase)
+  const switchOrganizationUseCase = container.get<UseCase<string, SupportSession>>(supportTypes.switchSupportOrganizationUseCase)
   const getOrgAccessUseCase = container.get<UseCase<string, OrganizationSupportAccess>>(supportTypes.getOrganizationSupportAccessUseCase)
   const updateOrgAccessUseCase = container.get<UseCase<UpdateOrganizationSupportAccessDto, boolean>>(supportTypes.updateOrganizationSupportAccessUseCase)
 
@@ -66,6 +67,13 @@ export const useSupportStore = defineStore('SupportStore', () => {
     }
   }
 
+  /** Pasa a otro negocio del cliente; la sesión anterior termina y la nueva conserva su vigencia. */
+  async function switchOrganization(organizationId: string): Promise<SupportSession> {
+    const next = await switchOrganizationUseCase.run(organizationId)
+    state._session = next
+    return next
+  }
+
   function reset() {
     state._staffRole = null
     state._session = null
@@ -84,7 +92,7 @@ export const useSupportStore = defineStore('SupportStore', () => {
 
   return {
     loaded, session, isStaff, isSuperadmin, isActive, isReadOnly,
-    load, searchCustomers, start, end, reset,
+    load, searchCustomers, start, end, switchOrganization, reset,
     getOrganizationAccess, updateOrganizationAccess,
   }
 })

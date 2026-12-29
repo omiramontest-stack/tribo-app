@@ -33,6 +33,11 @@ export class SupportHttpRepository implements SupportRepository {
     return apiClient.delete('/support/sessions/current')
   }
 
+  async switchOrganization(organizationId: string): Promise<SupportSession> {
+    const { session } = await apiClient.post<{ session: SupportSession }>('/support/sessions/current/organization', { organizationId })
+    return session
+  }
+
   getOrganizationAccess(organizationId: string): Promise<OrganizationSupportAccess> {
     return apiClient.get<OrganizationSupportAccess>(`/organizations/${organizationId}/support-access`)
   }

@@ -8,6 +8,7 @@ import GetSupportContextUseCase from '@/application/support/useCase/GetSupportCo
 import SearchCustomersUseCase from '@/application/support/useCase/SearchCustomersUseCase'
 import StartSupportSessionUseCase from '@/application/support/useCase/StartSupportSessionUseCase'
 import EndSupportSessionUseCase from '@/application/support/useCase/EndSupportSessionUseCase'
+import SwitchSupportOrganizationUseCase from '@/application/support/useCase/SwitchSupportOrganizationUseCase'
 import GetOrganizationSupportAccessUseCase from '@/application/support/useCase/GetOrganizationSupportAccessUseCase'
 import UpdateOrganizationSupportAccessUseCase from '@/application/support/useCase/UpdateOrganizationSupportAccessUseCase'
 
@@ -17,6 +18,7 @@ export default new ContainerModule((bind: interfaces.Bind) => {
   bind(supportTypes.searchCustomersUseCase).to(SearchCustomersUseCase)
   bind(supportTypes.startSupportSessionUseCase).to(StartSupportSessionUseCase)
   bind(supportTypes.endSupportSessionUseCase).to(EndSupportSessionUseCase)
+  bind(supportTypes.switchSupportOrganizationUseCase).to(SwitchSupportOrganizationUseCase)
   bind(supportTypes.getOrganizationSupportAccessUseCase).to(GetOrganizationSupportAccessUseCase)
   bind(supportTypes.updateOrganizationSupportAccessUseCase).to(UpdateOrganizationSupportAccessUseCase)
 })

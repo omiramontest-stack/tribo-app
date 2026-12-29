@@ -4,6 +4,7 @@ const supportTypes = {
   searchCustomersUseCase: Symbol('SearchCustomersUseCase'),
   startSupportSessionUseCase: Symbol('StartSupportSessionUseCase'),
   endSupportSessionUseCase: Symbol('EndSupportSessionUseCase'),
+  switchSupportOrganizationUseCase: Symbol('SwitchSupportOrganizationUseCase'),
   getOrganizationSupportAccessUseCase: Symbol('GetOrganizationSupportAccessUseCase'),
   updateOrganizationSupportAccessUseCase: Symbol('UpdateOrganizationSupportAccessUseCase'),
 }
